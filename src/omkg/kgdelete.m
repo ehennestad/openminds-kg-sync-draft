@@ -40,7 +40,7 @@ function kgdelete(target, kgOptions, options)
 %   % Delete multiple instances
 %   kgdelete([person1, person2], 'Verbose', false);
 %
-% See also: kgsave, kglist, kgpull, kgrelease
+% See also: kgsave, kglist, kgpull, omkg.curation.release
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}

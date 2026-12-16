@@ -20,6 +20,8 @@ v1 is reached when three things hold:
 
 ### Functions
 
+The functions for reading and writing instances are at the top level. The functions that change an instance's release status or space, which curators use, are in the `omkg.curation` namespace.
+
 | Function | Purpose |
 | --- | --- |
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). The second output is a table of the KG instances that link to each requested instance. |
@@ -28,9 +30,9 @@ v1 is reached when three things hold:
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched, payload). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
-| `kgrelease(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
-| `kgmove(target, space, Name=Value)` | Move instances to another KG space. They keep their KG identifiers; a released instance cannot be moved. |
-| `kgreleasestatus(target, Name=Value)` | The release status of each instance itself: `"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`. |
+| `omkg.curation.release(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
+| `omkg.curation.move(target, space, Name=Value)` | Move instances to another KG space. They keep their KG identifiers; a released instance cannot be moved. |
+| `omkg.curation.releaseStatus(target, Name=Value)` | The release status of each instance itself: `"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`. |
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
 | `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |
 | `omkg.startup`, `omkg.toolboxdir`, `omkg.toolboxversion` | Set up the path; locate the toolbox; report its version. |
@@ -63,7 +65,7 @@ v1 is reached when three things hold:
 | | `Client`, `QueryClient`, `Verbose` | new clients, `true` | |
 | | `DryRun` | `false` | Run queries and checks, log the writes with their payloads, write nothing. |
 | `kgdelete` | `Server`, `Client`, `Verbose` | preference, new client, `true` | |
-| `kgrelease`, `kgreleasestatus`, `kgmove` | `Server`, `Client` | preference, new client | |
+| `omkg.curation.release`, `omkg.curation.releaseStatus`, `omkg.curation.move` | `Server`, `Client` | preference, new client | |
 
 `omkg.KGMetadataStore` takes `Identifiers` (the instances `load` downloads), the options of `kgpull` and the options of `kgsave`, all fixed when the store is created. `kgpull` and `kgsave` are for instances; the store is for a whole collection.
 
@@ -188,8 +190,8 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
 | Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | partial (#11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
-| Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `kgrelease`, `kgreleasestatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
-| Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgmove(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
+| Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.releaseStatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
+| Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
