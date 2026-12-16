@@ -8,41 +8,58 @@
 [![Run Codespell](https://github.com/ehennestad/openminds-kg-sync/actions/workflows/run-codespell.yml/badge.svg)](https://github.com/ehennestad/openminds-kg-sync/actions/workflows/run-codespell.yml)
 [![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://gitHub.com/ehennestad/openminds-kg-sync/graphs/commit-activity)
 
-Sync openMINDS metadata to and from EBRAINS KG
+Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLAB.
 
 ## Description
 
-Provides methods for authenticating with EBRAINS services and upload and download metadata to the EBRAINS Knowledge Graph using openMINDS metadata types
+`kgpull`, `kglist`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
-It is recommended to use **MATLAB R2021b** or later.
+Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
 
-Users or developers who clone the repository using git can use [MatBox](https://github.com/ehennestad/MatBox) to quickly install this project's [requirements](./requirements.txt):
+Users or developers who clone the repository using git can use [MatBox](https://github.com/ehennestad/MatBox) to install the requirements:
 
 ```matlab
 omkgsynctools.installMatBox() % If MatBox is not installed
 matbox.installRequirements(path/to/toolboxRootDir)
 ```
 
+The KG uses openMINDS v4. Select that model version before working with the KG; the toolbox checks it and does not switch it for you:
+
+```matlab
+openminds.selectModelVersion("v4.0")
+omkg.startup()
+```
+
 ## Getting started
 
 ### Syntax examples
 
-Listing types from a KG space:
-```
-persons = kglist("Person", space="common", from=1, size=20)
-```
-
-Pulling individual instances from KG:
-``` matlab
-someInstance = kgpull(kgIdentifier)
+List one page of the people in a KG space:
+```matlab
+[persons, nextPage] = kglist("Person", Space="common", Size=20)
 ```
 
-Saving instances to KG:
-``` matlab
-kgsave(someInstance)
+Download instances, and the instances they link to, one level deep:
+```matlab
+dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
 ```
 
+Save instances. Linked instances are saved first; a new instance that matches an existing KG instance by its identifying values (for a person, given and family name) is saved to that instance instead of creating a copy:
+```matlab
+ids = kgsave(someInstance)
+```
+
+Delete instances:
+```matlab
+kgdelete(someInstance)
+```
+
+Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:
+```matlab
+omkg.setpref("DefaultSpace", "myspace")
+omkg.getpref("DefaultServer")
+```
 
 ### Getting started tutorial
 See the [Getting Started](https://github.com/ehennestad/openminds-kg-sync/blob/main/docs/GettingStarted.md) tutorial
