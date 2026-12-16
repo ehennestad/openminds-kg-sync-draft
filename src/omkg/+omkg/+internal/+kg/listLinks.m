@@ -1,8 +1,8 @@
-function [linkIRIs, controlledLinkIRIs] = listLinks(kgNodes)
+function [linkIRIs, libraryLinkIRIs] = listLinks(kgNodes)
 % listLinks - The KG instances that simplified KG nodes link to
 %
 % Syntax:
-%   [linkIRIs, controlledLinkIRIs] = omkg.internal.kg.listLinks(kgNodes)
+%   [linkIRIs, libraryLinkIRIs] = omkg.internal.kg.listLinks(kgNodes)
 %
 % Input Arguments:
 %   kgNodes - Row cell array of nodes simplified by omkg.internal.kg.simplifyNode
@@ -10,30 +10,33 @@ function [linkIRIs, controlledLinkIRIs] = listLinks(kgNodes)
 % Output Arguments:
 %   linkIRIs - Every KG instance IRI the nodes link to, including the
 %       links held by their embedded nodes, without duplicates.
-%   controlledLinkIRIs - The subset of linkIRIs that sit on a property
-%       that accepts a controlled term, so may be links to a controlled
-%       instance. The unit of a quantitative value, held by an embedded
-%       node, is an example.
+%   libraryLinkIRIs - The subset of linkIRIs that sit on a property that
+%       accepts a type with instances in the openMINDS instance library,
+%       so may be links to a library instance. The library holds
+%       controlled terms, such as a species or a unit, and instances of
+%       other types, such as licenses, brain atlas versions and
+%       parcellation entity versions.
 %
 % Links to IRIs that are not KG instances (openMINDS instances, DOIs) are
 % not listed: there is nothing to download from the KG for them.
 
     linkIRIs = string.empty(1, 0);
-    controlledLinkIRIs = string.empty(1, 0);
+    libraryLinkIRIs = string.empty(1, 0);
+    libraryTypeNames = listLibraryTypeNames();
 
     for i = 1:numel(kgNodes)
-        [nodeLinks, nodeControlledLinks] = listNodeLinks(kgNodes{i});
+        [nodeLinks, nodeLibraryLinks] = listNodeLinks(kgNodes{i}, libraryTypeNames);
         linkIRIs = [linkIRIs, nodeLinks]; %#ok<AGROW>
-        controlledLinkIRIs = [controlledLinkIRIs, nodeControlledLinks]; %#ok<AGROW>
+        libraryLinkIRIs = [libraryLinkIRIs, nodeLibraryLinks]; %#ok<AGROW>
     end
 
     linkIRIs = unique(linkIRIs, 'stable');
-    controlledLinkIRIs = unique(controlledLinkIRIs, 'stable');
+    libraryLinkIRIs = unique(libraryLinkIRIs, 'stable');
 end
 
-function [linkIRIs, controlledLinkIRIs] = listNodeLinks(node)
+function [linkIRIs, libraryLinkIRIs] = listNodeLinks(node, libraryTypeNames)
     linkIRIs = string.empty(1, 0);
-    controlledLinkIRIs = string.empty(1, 0);
+    libraryLinkIRIs = string.empty(1, 0);
 
     if ~isstruct(node) || ~isscalar(node) || ~isfield(node, 'at_type')
         return
@@ -57,9 +60,9 @@ function [linkIRIs, controlledLinkIRIs] = listNodeLinks(node)
         end
         items = listItems(node.(fieldNames(i)));
 
-        acceptsControlledTerm = metaType.isPropertyWithLinkedType(propertyNames(i)) ...
-            && any(startsWith(metaType.listLinkedTypesForProperty(propertyNames(i)), ...
-                "openminds.controlledterms."));
+        acceptsLibraryType = metaType.isPropertyWithLinkedType(propertyNames(i)) ...
+            && any(ismember(shortTypeNames(metaType.listLinkedTypesForProperty(propertyNames(i))), ...
+                libraryTypeNames));
 
         for j = 1:numel(items)
             item = items{j};
@@ -70,14 +73,14 @@ function [linkIRIs, controlledLinkIRIs] = listNodeLinks(node)
                 iri = string(item.at_id);
                 if startsWith(iri, omkg.constants.KgInstanceIRIPrefix + "/")
                     linkIRIs(end+1) = iri; %#ok<AGROW>
-                    if acceptsControlledTerm
-                        controlledLinkIRIs(end+1) = iri; %#ok<AGROW>
+                    if acceptsLibraryType
+                        libraryLinkIRIs(end+1) = iri; %#ok<AGROW>
                     end
                 end
             elseif isfield(item, 'at_type')
-                [embeddedLinks, embeddedControlledLinks] = listNodeLinks(item);
+                [embeddedLinks, embeddedLibraryLinks] = listNodeLinks(item, libraryTypeNames);
                 linkIRIs = [linkIRIs, embeddedLinks]; %#ok<AGROW>
-                controlledLinkIRIs = [controlledLinkIRIs, embeddedControlledLinks]; %#ok<AGROW>
+                libraryLinkIRIs = [libraryLinkIRIs, embeddedLibraryLinks]; %#ok<AGROW>
             end
         end
     end
@@ -91,4 +94,15 @@ function items = listItems(value)
     else
         items = {};
     end
+end
+
+function typeNames = listLibraryTypeNames()
+% listLibraryTypeNames - Short names of the types the openMINDS instance library has instances of
+    instanceTable = openminds.internal.listControlledInstances();
+    typeNames = unique(string(instanceTable.Type));
+end
+
+function shortNames = shortTypeNames(classNames)
+% shortTypeNames - "openminds.core.data.License" -> "License"
+    shortNames = extractAfter(string(classNames), asManyOfPattern(wildcardPattern + "."));
 end
