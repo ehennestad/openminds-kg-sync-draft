@@ -7,6 +7,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
 % - releaseInstance, getReleaseStatus (for kgrelease, kgreleasestatus)
+% - moveInstance (for kgmove)
 % - getInstancesBulk (for kgpull link resolution)
 %
 % Testing Methods:
@@ -297,6 +298,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             obj.simulateDelay();
 
             result = obj.DeleteResponse;
+        end
+
+        function result = moveInstance(obj, identifier, space, optionalParams, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                space (1,1) string {mustBeNonzeroLengthText}
+                optionalParams.?ebrains.kg.query.ReturnOptions
+                optionalParams.returnIncomingLinks logical
+                optionalParams.incomingLinksPageSize int64
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('moveInstance', {identifier, space}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.checkForError('moveInstance');
+            result = [];
         end
 
         function result = releaseInstance(obj, identifier, optionalParams, serverOptions)

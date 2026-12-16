@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgmove` moves them to another space; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -81,6 +81,11 @@ Release instances and read their release status (`"RELEASED"`, `"HAS_CHANGED"` o
 ```matlab
 kgrelease(someInstance)
 kgreleasestatus(someInstance)
+```
+
+Move instances to another space before they are released; they keep their KG identifiers:
+```matlab
+kgmove(someInstance, "collab-my-collab")
 ```
 
 Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:
