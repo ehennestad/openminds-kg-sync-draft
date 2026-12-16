@@ -25,7 +25,7 @@ v1 is reached when three things hold:
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
-| `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. |
+| `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
 | `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |
@@ -181,7 +181,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | none | missing (#12) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | JSON space table | missing (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
-| Activity log, dry run | `ActivityLog` in `save` | `PayloadLogFolder` (not exposed) | missing (#10, #18) |
+| Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written | log done; no dry run, no `no-op` entries (needs diff-based Update, #9) |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
 
 ## Open questions

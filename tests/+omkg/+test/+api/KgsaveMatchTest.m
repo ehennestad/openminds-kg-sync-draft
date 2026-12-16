@@ -70,6 +70,17 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
                 omkg.internal.util.getIdentifierUUID(testCase.ExistingPersonIri))
         end
 
+        function testLogMarksAMatchedInstance(testCase)
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ExistingPersonIri));
+
+            [~, log] = kgsave(testCase.createPerson(), Client=testCase.InstanceClient, ...
+                QueryClient=testCase.QueryClient, NewInstanceSaveMode="match", Verbose=false);
+
+            testCase.verifyEqual(log.Action, "update")
+            testCase.verifyEqual(log.Identifier, testCase.ExistingPersonIri)
+            testCase.verifyTrue(log.Matched)
+        end
+
         function testSeveralMatchesRaiseError(testCase)
             testCase.QueryClient.addQueryResponse(struct('x_id', ...
                 {testCase.ExistingPersonIri, testCase.OtherPersonIri}));
