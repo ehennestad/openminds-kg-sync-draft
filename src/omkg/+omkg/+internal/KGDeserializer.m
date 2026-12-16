@@ -12,7 +12,7 @@ classdef KGDeserializer < openminds.base.Deserializer
 %   - The KG field names are turned into openMINDS property names, and the
 %     KG's bookkeeping fields are removed (omkg.internal.kg.simplifyNode).
 %   - A property the KG stores under its name from before openMINDS v4 is
-%     moved to its current name (resources/defaults/legacy_property_names.json).
+%     moved to its current name (src/omkg/resources/defaults/legacy_property_names.json).
 %   - A link to a controlled instance is given the instance's openMINDS IRI,
 %     so that it is resolved from the local instance library. The KG IRI
 %     to openMINDS IRI lookup comes from omkg.internal.ControlledInstanceCache.
@@ -40,10 +40,12 @@ classdef KGDeserializer < openminds.base.Deserializer
 %   not have. kgsave reads the log to refuse a SaveMode Replace that
 %   would delete them from the KG.
 %
-%   Lists that break a rule of the schema (too few items, duplicates) are
-%   kept as they are: the read runs in openMINDS_MATLAB's reading scope,
-%   which records such values in the node's SchemaViolations property
-%   instead of refusing them.
+%   The deserializer reads with UnreadableNodePolicy "warning". Under
+%   that policy, openminds.base.Deserializer keeps a list that breaks a
+%   rule of the schema (too few items, duplicates) as it is and records it
+%   in the node's SchemaViolations property, and leaves out, with a
+%   warning, a node whose links cannot be wired, so the other nodes are
+%   still read.
 %
 %   Example:
 %       kgNodes = client.getInstancesBulk(identifiers);
@@ -84,21 +86,6 @@ classdef KGDeserializer < openminds.base.Deserializer
             obj.UnreadableNodePolicy = "warning";
             obj.LegacyPropertyNames = readLegacyPropertyNames();
             obj.ControlledInstanceCache = omkg.internal.ControlledInstanceCache.instance();
-        end
-
-        function instances = deserialize(obj, kgNodes)
-        % deserialize - Build linked openMINDS instances from KG nodes
-        %
-        %   instances = deserializer.deserialize(kgNodes) returns a cell
-        %   array with one instance per node that could be read. kgNodes is
-        %   a struct, a struct array or a cell array of structs, as the KG
-        %   API client returns them.
-
-            % Read leniently: a list that breaks a schema rule is kept and
-            % recorded instead of failing the whole node. The scope ends
-            % when endReading is cleared, also on error.
-            endReading = openminds.internal.validator.ValidationContext.startReading(); %#ok<NASGU>
-            instances = deserialize@openminds.base.Deserializer(obj, kgNodes);
         end
     end
 
