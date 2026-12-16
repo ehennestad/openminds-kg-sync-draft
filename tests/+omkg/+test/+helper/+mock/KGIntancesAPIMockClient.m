@@ -2,7 +2,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % KGIntancesAPIMockClient - Comprehensive mock for all KG API endpoints
 %
 % This mock supports all EBRAINS KG API methods used across the toolbox:
-% - listInstances (for kglist)
+% - listInstances (for kglist and kgcount)
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
@@ -145,7 +145,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         end
 
         %% KG API Method Implementations
-        function result = listInstances(obj, type, requiredParams, optionalParams, serverOptions)
+        function result = listInstances(obj, type, requiredParams, optionalParams, serverOptions, responseOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 type  (1,1) string
@@ -159,9 +159,10 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 optionalParams.size                   uint64
                 optionalParams.returnTotalResults     logical
                 serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+                responseOptions.RawOutput (1,1) logical = false
             end
 
-            obj.recordCall('listInstances', {type}, struct('requiredParams', requiredParams, 'optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.recordCall('listInstances', {type}, struct('requiredParams', requiredParams, 'optionalParams', optionalParams, 'serverOptions', serverOptions, 'RawOutput', responseOptions.RawOutput));
             obj.checkForError('listInstances');
             obj.simulateDelay();
 
@@ -169,6 +170,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 result = obj.selectPage(obj.ListResponse, optionalParams);
             else
                 result = obj.ListResponse;
+            end
+
+            if responseOptions.RawOutput
+                % The response text, with the number of nodes in
+                % ListResponse as the total the KG reports
+                result = sprintf('{"data":%s,"total":%d}', ...
+                    jsonencode(reshape(result, 1, [])), numel(obj.ListResponse));
             end
         end
 
