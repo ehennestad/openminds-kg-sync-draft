@@ -68,6 +68,17 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %         - QueryClient: KG query API client used by "match" (default: new
 %                    QueriesClient). Tests pass a mock client here.
 %         - Verbose: Print a line for each instance saved (default: true)
+%         - DryRun: Run the save without writing anything (default:
+%                    false). The existence queries of "match" run and
+%                    the Replace checks apply, and log lists the writes
+%                    that would be made, with their payloads. No instance
+%                    is given a new identifier, so ids holds the
+%                    identifiers the instances already have. A new linked
+%                    instance keeps its blank node identifier, so the
+%                    payloads link to it by that identifier, and an
+%                    instance whose identifying values link to a new
+%                    instance is not matched; in a real save both use
+%                    the KG identifier the linked instance gets.
 %
 % Output Arguments:
 %   ids - KG identifiers of saved instances
@@ -77,9 +88,10 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %       ("create", "update" or "replace"), Type (openMINDS type name),
 %       Name (display name), Identifier (KG IRI), Space (space of a
 %       created instance, "" otherwise) and Matched (true when
-%       NewInstanceSaveMode "match" found the KG instance written to). An
-%       instance reached more than once, a library instance and an
-%       embedded instance have no row of their own.
+%       NewInstanceSaveMode "match" found the KG instance written to) and
+%       Payload (the JSON-LD document sent). An instance reached more than
+%       once, a library instance and an embedded instance have no row of
+%       their own.
 %       Type: table
 %
 % Errors:
@@ -103,6 +115,10 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   % Save multiple instances with custom options
 %   instances = [person1, person2, person3];
 %   ids = kgsave(instances, 'SaveMode', omkg.enum.SaveMode.Replace);
+%
+%   % See what a save would write, without writing it
+%   [~, log] = kgsave(instances, DryRun=true);
+%   log(:, ["Action", "Type", "Name", "Identifier"])
 %
 % See also: kglist, kgpull, kgdelete
 

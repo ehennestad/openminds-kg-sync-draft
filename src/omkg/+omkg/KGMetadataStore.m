@@ -19,7 +19,7 @@ classdef (Sealed) KGMetadataStore < openminds.interface.MetadataStore
 %                       Default: 0
 %   Stage             - Stages load looks in, as for kgpull.
 %                       Default: ["RELEASED", "IN_PROGRESS"]
-%   Space, SaveMode, NewInstanceSaveMode, QueryClient, Verbose
+%   Space, SaveMode, NewInstanceSaveMode, QueryClient, Verbose, DryRun
 %                     - As for kgsave.
 %   Server, Client    - KG server and API client, as for kgpull and kgsave.
 %
