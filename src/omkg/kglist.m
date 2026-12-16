@@ -83,7 +83,7 @@ function [instances, nextPage] = kglist(type, options)
 %
 %   does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"));
 %
-% See also: kgpull, kgquery, kgsave, kgdelete
+% See also: kgcount, kgpull, kgquery, kgsave, kgdelete
 
     arguments
         type (1,1) openminds.enum.Types
