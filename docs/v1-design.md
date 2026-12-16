@@ -23,7 +23,7 @@ v1 is reached when three things hold:
 | Function | Purpose |
 | --- | --- |
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
-| `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type. |
+| `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
@@ -42,9 +42,9 @@ v1 is reached when three things hold:
 | | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
 | `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
-| | `FilterProperty`, `FilterValue` | none | List only instances whose property holds the value. |
+| | `Filter` | none | Struct of property names and values; list only instances whose properties hold every value (text compared ignoring case, links by identifier). |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
-| | `Server`, `Client` | preference, new client | |
+| | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
 | `kgquery` | `Parameters` | none | Values of the query's filter parameters, a struct. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
@@ -79,7 +79,7 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | --- | --- |
 | `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
 | `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
-| `OMKG:kglist:FilterIncomplete` | Only one of `FilterProperty` and `FilterValue` is given. |
+| `OMKG:kglist:InvalidFilter` | A `Filter` value cannot be matched in a KG query: an empty value, a linked instance without a KG identifier, or an embedded instance without identifying values. |
 | `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
@@ -94,7 +94,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
 
 `kgpull`, `kglist` and `omkg.KGMetadataStore.load` share one pipeline (`kgpull` and the store through `omkg.internal.kg.pullGraph`):
 
-1. **Download.** `kglist` asks for one page (`InstancesClient.listInstances`). `kgpull` calls `omkg.internal.kg.downloadGraph`: one bulk request (`getInstancesBulk`) for the requested nodes, then one per link level up to `NumLinksToResolve`. Only links to KG IRIs are followed.
+1. **Download.** `kglist` asks for one page (`InstancesClient.listInstances`). With `Filter` it runs a query for the identifiers of the matching instances instead (`QueriesClient.runDynamicQuery`, built by `omkg.internal.kg.buildExistenceQuery` from an instance of the type that holds the filter values, so the values are validated as property values), then downloads them in one bulk request with `downloadGraph`. `kgpull` calls `omkg.internal.kg.downloadGraph`: one bulk request (`getInstancesBulk`) for the requested nodes, then one per link level up to `NumLinksToResolve`. Only links to KG IRIs are followed.
 2. **Library instances.** A link on a property that accepts a type with library instances (`openminds.internal.listControlledInstances`: species, units, licenses, brain atlas versions, ...) is looked up in `omkg.internal.ControlledInstanceCache`, a file that maps KG IRIs to openMINDS IRIs. Unknown ones are downloaded once, in the same bulk request style, and recorded. Such a link is read as the matching instance of the local openMINDS library.
 3. **Prepare.** `omkg.internal.KGDeserializer.parseToStructs` turns each KG node into the struct openMINDS reads: KG field names become property names, KG bookkeeping fields are removed (`omkg.internal.kg.simplifyNode`), properties stored under pre-v4 names are moved (`src/omkg/resources/defaults/legacy_property_names.json`), and values in a form openMINDS does not accept are changed when the meaning is clear (a number or KG UUID written as text, a timestamp in a date-only property) and dropped otherwise.
 4. **Build.** openMINDS_MATLAB's `openminds.base.Deserializer` builds one instance per node and wires links between the nodes of the read; links to nodes outside the read stay references. With `UnreadableNodePolicy` "warning" it records list-rule violations in `SchemaViolations` instead of failing the node, and leaves out, with a warning, a node whose links cannot be wired.
@@ -122,7 +122,7 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 | v0.x | v1 |
 | --- | --- |
 | `kgpull(identifier)`, one identifier | `kgpull(identifiers)`, a string array, one bulk request |
-| `kglist(type, filterProperty=, filterValue=, from=, size=, space=, stage=)` | `FilterProperty`, `FilterValue`, `From`, `Size`, `Space`, `Stage` |
+| `kglist(type, filterProperty=, filterValue=, from=, size=, space=, stage=)` | `Filter=struct(property, value, ...)`, `From`, `Size`, `Space`, `Stage` |
 | `kgsave(..., space=)` | `Space` |
 | `kgsave(..., MetadataStore=store)` | removed; every setting is a `kgsave` option |
 | new instances always created | `NewInstanceSaveMode`, default `"match"`; pass `"create"` for the old behaviour |
@@ -166,7 +166,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, `kglist` one stage) | partial: no session-wide read or curation mode (#52) |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
-| List with filters | `list(**filters)`, several filters | `kglist`, one `FilterProperty` | partial |
+| List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |
 | Count | `count` | none | missing |
 | Look up by name | `by_name` | none | missing |
 | Existence check before create | `exists`, `existence_query_properties`, `existence_match` | `NewInstanceSaveMode="match"`, same properties, equals only | done; no cache across calls, no `"contains"` |
