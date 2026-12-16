@@ -40,6 +40,13 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %                             openMINDS does not accept), because the
 %                             Replace would delete them. The error is
 %                             OMKG:KGMetadataStore:ReplaceWouldDeleteValues.
+%                             It also refuses to replace a KG instance
+%                             that a local instance without a KG
+%                             identifier matches (NewInstanceSaveMode
+%                             "match"), because the local instance was not
+%                             read from the KG and replacing would clear
+%                             every value it does not hold. The error is
+%                             OMKG:KGMetadataStore:ReplaceOnMatchedInstance.
 %         - NewInstanceSaveMode: What to do with an instance that has no
 %                    KG identifier (default: the NewInstanceSaveMode
 %                    preference, "match" unless changed).
@@ -51,7 +58,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %                               OMKG:KGMetadataStore:AmbiguousMatch. The
 %                               identifying properties per type are those
 %                               of fairgraph's existence queries, listed in
-%                               resources/defaults/identifying_properties.json;
+%                               src/omkg/resources/defaults/identifying_properties.json;
 %                               an instance whose type has none, or that
 %                               leaves one empty, is created.
 %                    "create" - always create a new KG instance.
@@ -70,8 +77,9 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %   unchanged as ME.cause{1}. Instances are saved one at a time in array
 %   order and nothing is rolled back: the instances before the failed one
 %   stay saved in the KG, and the instances after it are not saved.
-%   OMKG:KGMetadataStore:ReplaceWouldDeleteValues (see SaveMode) is raised
-%   as it is, before any instance is saved.
+%   OMKG:KGMetadataStore:ReplaceWouldDeleteValues and
+%   OMKG:KGMetadataStore:ReplaceOnMatchedInstance (see SaveMode) are
+%   raised as they are, before any instance is saved.
 %
 % Examples:
 %   % Save a single instance

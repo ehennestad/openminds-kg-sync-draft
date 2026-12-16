@@ -21,9 +21,11 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
 %   resources/defaults/identifying_properties.json.
 %
 % REPLACE:
-%   With SaveMode Replace, assertReplaceKeepsValues refuses to save an
-%   instance whose KG values were not all kept when it was read (see
-%   omkg.internal.DroppedValueLog): replacing it would delete them.
+%   With SaveMode Replace, assertReplaceKeepsValues refuses, before
+%   anything is written, to save an instance whose KG values were not all
+%   kept when it was read (see omkg.internal.DroppedValueLog), and an
+%   instance without a KG identifier that matches an existing KG instance:
+%   replacing either would delete KG values.
 
     properties (SetAccess = private)
         DefaultServer (1,1) ebrains.kg.enum.KGServer
@@ -58,6 +60,11 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         % it is created, so a second instance with the same identifying
         % values in one save is matched here instead.
         CreatedIdentifiers
+
+        % Existence query -> KG IRI of its one match, or "" for none. Holds
+        % the queries assertReplaceKeepsValues ran, so a save that follows
+        % does not run them again.
+        MatchedIdentifiers
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         PayloadLogFolder (1,1) string = missing % todo: Expose in constructor?
@@ -80,6 +87,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             obj.set(propValues)
             obj.IdentifyingProperties = readIdentifyingProperties();
             obj.CreatedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
+            obj.MatchedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
         end
     end
 
@@ -156,11 +164,19 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         %
         %   Checks every instance a save of instances would write: the
         %   instances and the linked instances they reach, also through
-        %   embedded values. Errors with
-        %   OMKG:KGMetadataStore:ReplaceWouldDeleteValues, naming each such
-        %   instance and the paths of its values, when SaveMode is Replace
-        %   and the KG instance was read with values left out. Nothing is
-        %   checked for SaveMode Update, which never deletes a value.
+        %   embedded values. Nothing is checked for SaveMode Update, which
+        %   never deletes a value. With SaveMode Replace, errors with
+        %
+        %   - OMKG:KGMetadataStore:ReplaceOnMatchedInstance when, with
+        %     NewInstanceSaveMode "match", an instance without a KG
+        %     identifier matches an existing KG instance. The local
+        %     instance was not read from the KG, so replacing would clear
+        %     every KG value it does not hold. The existence queries run
+        %     here are not run again by the save that follows.
+        %   - OMKG:KGMetadataStore:ReplaceWouldDeleteValues when a KG
+        %     instance was read with values left out.
+        %
+        %   Each error names the instances concerned.
             arguments
                 obj (1,1) omkg.internal.KGMetadataStore
                 instances (1,:) openminds.Node
@@ -172,23 +188,51 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
 
             log = omkg.internal.DroppedValueLog.instance();
             problems = strings(1, 0);
+            matched = strings(1, 0);
             visited = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+            % Each pending instance comes with whether it is embedded:
+            % embedded instances are written inside their parent and are
+            % never matched on their own.
             pending = num2cell(instances);
+            isEmbedded = false(size(pending));
             while ~isempty(pending)
                 instance = pending{end};
+                instanceIsEmbedded = isEmbedded(end);
                 pending(end) = [];
+                isEmbedded(end) = [];
                 identifier = char(string(instance.id));
                 if instance.isReference() || isKey(visited, identifier) || isLibraryInstance(instance)
                     continue
                 end
                 visited(identifier) = true;
 
+                if ~instanceIsEmbedded && ~obj.isKgIdentifier(string(identifier)) ...
+                        && obj.NewInstanceSaveMode == "match"
+                    matchedIRI = obj.findExistingInstance(instance);
+                    if matchedIRI ~= ""
+                        matched(end+1) = sprintf('  %s "%s": %s', class(instance), ...
+                            string(instance), matchedIRI); %#ok<AGROW>
+                    end
+                end
+
                 droppedPaths = log.lookup(string(identifier));
                 if ~isempty(droppedPaths)
                     problems(end+1) = sprintf('  %s "%s" (%s): %s', class(instance), ...
                         string(instance), identifier, strjoin(droppedPaths, ", ")); %#ok<AGROW>
                 end
-                pending = [pending, instance.getLinkedInstances(), instance.getEmbeddedInstances()]; %#ok<AGROW>
+                linked = instance.getLinkedInstances();
+                embedded = instance.getEmbeddedInstances();
+                pending = [pending, linked, embedded]; %#ok<AGROW>
+                isEmbedded = [isEmbedded, false(1, numel(linked)), true(1, numel(embedded))]; %#ok<AGROW>
+            end
+
+            if ~isempty(matched)
+                error("OMKG:KGMetadataStore:ReplaceOnMatchedInstance", ...
+                    ['SaveMode Replace would overwrite existing KG instances with local ', ...
+                    'instances that match them by their identifying values:\n%s\n', ...
+                    'Replacing would clear every KG value the local instance does not ', ...
+                    'hold. Pull the KG instance and edit it, or save with SaveMode Update.'], ...
+                    strjoin(matched, newline))
             end
 
             if ~isempty(problems)
@@ -223,11 +267,19 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                 kgIRI = string(obj.CreatedIdentifiers(char(queryJson)));
                 return
             end
+            if isKey(obj.MatchedIdentifiers, char(queryJson))
+                kgIRI = string(obj.MatchedIdentifiers(char(queryJson)));
+                return
+            end
 
             % Two results are enough to tell one match from several.
             matches = obj.QueryClient.runDynamicQuery(queryJson, ...
                 "stage", "IN_PROGRESS", "size", 2, "Server", obj.DefaultServer);
             matchedIRIs = matchIdentifiers(matches);
+
+            if numel(matchedIRIs) <= 1
+                obj.MatchedIdentifiers(char(queryJson)) = char(strjoin(matchedIRIs, ""));
+            end
 
             if isscalar(matchedIRIs)
                 kgIRI = matchedIRIs;
