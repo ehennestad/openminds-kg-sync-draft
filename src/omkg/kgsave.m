@@ -14,8 +14,9 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %   and every saved instance is given its KG identifier.
 %
 % Input Arguments:
-%   openmindsInstance - openMINDS schema instances to save
-%       Type: openminds.Node (array)
+%   openmindsInstance - openMINDS instances to save
+%       Type: openminds.Node array, or a cell array of openminds.Node
+%       instances of different types, as kgpull and kglist return them
 %
 %   kgOptions - Knowledge Graph options (optional)
 %       Fields:
@@ -94,7 +95,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 % See also: kglist, kgpull, kgdelete
 
     arguments
-        openmindsInstance (1,:) openminds.Node
+        openmindsInstance {mustBeInstances}
         kgOptions.Space (1,1) string = omkg.getpref("DefaultSpace")
         kgOptions.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
@@ -108,11 +109,14 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
     % Check environment compatibility
     omkg.internal.checkEnvironment()
 
-    % Validate inputs
     if isempty(openmindsInstance)
         ids = string.empty();
         return
     end
+    if ~iscell(openmindsInstance)
+        openmindsInstance = num2cell(openmindsInstance);
+    end
+    openmindsInstance = reshape(openmindsInstance, 1, []);
 
     metadataStore = omkg.internal.KGMetadataStore( ...
         'Serializer', omkg.internal.KGSerializer(), ...
@@ -132,7 +136,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 
     for i = 1:numInstances
         try
-            ids(i) = openmindsInstance(i).save(metadataStore);
+            ids(i) = openmindsInstance{i}.save(metadataStore);
         catch ME
             saveError = MException("OMKG:kgsave:SaveFailed", ...
                 "Failed to save instance %d of %d: %s", i, numInstances, ME.message);
@@ -142,5 +146,15 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 
     if ~nargout
         clear ids
+    end
+end
+
+function mustBeInstances(value)
+% mustBeInstances - Validate an openminds.Node array or a cell array of them
+    isValid = isa(value, 'openminds.Node') ...
+        || (iscell(value) && all(cellfun(@(item) isa(item, 'openminds.Node') && isscalar(item), value)));
+    if ~isValid
+        error("OMKG:kgsave:InvalidInstances", ...
+            "Instances to save must be an openminds.Node array or a cell array of openminds.Node instances.")
     end
 end

@@ -24,7 +24,7 @@ v1 is reached when three things hold:
 | --- | --- |
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type. |
-| `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. |
+| `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
 | `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |

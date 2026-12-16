@@ -317,8 +317,29 @@ classdef KgsaveTest < matlab.unittest.TestCase
             invalidInstance = struct('notAnInstance', true);
 
             testCase.verifyError(@() kgsave(invalidInstance, 'Verbose', false), ...
-                'MATLAB:validation:UnableToConvert', ...
+                'OMKG:kgsave:InvalidInstances', ...
                 'Expected validation error for invalid instance type');
+        end
+
+        function testInputValidation_CellWithNonInstance(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane");
+
+            testCase.verifyError(@() kgsave({person, "not an instance"}, 'Verbose', false), ...
+                'OMKG:kgsave:InvalidInstances')
+        end
+
+        function testCellOfMixedTypes(testCase)
+            % kgpull and kglist return a cell array when the instances
+            % are of different types; kgsave takes it as it is.
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+
+            ids = kgsave({person, organization}, 'Client', testCase.MockClient, 'Verbose', false);
+
+            testCase.verifySize(ids, [1, 2])
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 2)
+            testCase.verifyEqual(ids, [string(person.id), string(organization.id)], ...
+                'Expected the KG identifiers in the order of the cell array')
         end
 
         function testInputValidation_InvalidSaveMode(testCase)
