@@ -496,6 +496,16 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             end
         end
 
+        function count = countBulkCalls(obj, rawOutput)
+            % countBulkCalls - Number of getInstancesBulk calls with the given RawOutput
+            %
+            % kgpull reads a single requested identifier with
+            % RawOutput=true, one call per stage, and several identifiers
+            % and linked instances with RawOutput=false.
+            calls = obj.getCallsFor('getInstancesBulk');
+            count = sum(arrayfun(@(call) call.options.RawOutput == rawOutput, calls));
+        end
+
         function clearCalls(obj)
             obj.Calls = struct('method', {}, 'timestamp', {}, 'args', {}, 'options', {});
         end
