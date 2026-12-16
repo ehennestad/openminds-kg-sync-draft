@@ -80,16 +80,20 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
                 missingIds = string.empty(1, 0);
                 return
             end
-            kgIRIs = arrayfun(@toKgIRI, identifiers);
-            isRecorded = arrayfun(@(iri) isKey(obj.NodesById, iri), kgIRIs);
-            result = cellfun(@(iri) obj.NodesById(iri), cellstr(kgIRIs(isRecorded)), ...
-                'UniformOutput', false);
-            missingIds = kgIRIs(~isRecorded);
+            kgIRIs = cellfun(@toKgIRI, cellstr(identifiers), 'UniformOutput', false);
+            isRecorded = isKey(obj.NodesById, kgIRIs);
+            result = values(obj.NodesById, kgIRIs(isRecorded));
+            missingIds = string(kgIRIs(~isRecorded));
         end
 
         function n = numNodes(obj)
         % numNodes - How many distinct nodes the recording holds
             n = obj.NodesById.Count;
+        end
+
+        function identifiers = listNodeIdentifiers(obj)
+        % listNodeIdentifiers - KG IRIs of the distinct nodes the recording holds
+            identifiers = reshape(string(keys(obj.NodesById)), 1, []);
         end
     end
 

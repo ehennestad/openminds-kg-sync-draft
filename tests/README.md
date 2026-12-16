@@ -33,6 +33,9 @@ tests/
 │   │   ├── SpaceConfigurationTest.m
 │   │   └── UUIDExtractionTest.m   # Tests for omkg.internal.util.getIdentifierUUID()
 │   │
+│   ├── +replay/                    # Reads of a KG recording (skipped without OMKG_KG_RECORDING)
+│   │   └── KgRecordingReplayTest.m
+│   │
 │   ├── +validator/                 # Validator tests
 │   │   └── ValidatorTest.m        # Tests for omkg.internal.validator.*
 │   │
@@ -71,6 +74,17 @@ runtests('tests/+omkg/+test/+util')
 % Run specific test file
 runtests('tests/+omkg/+test/+api/KgpullTest.m')
 ```
+
+## Replay of a KG recording
+
+`omkg.test.replay.KgRecordingReplayTest` reads a recording of real KG API responses with `kglist` (once per recorded type) and `kgpull` (every recorded node in one call), and fails for each recorded node that is not returned as an instance. The recording is a folder with `requests.csv` and `bodies/`, as `omkg.test.helper.mock.RecordedKgClient` describes. The tests read the folder named by the environment variable `OMKG_KG_RECORDING` and are skipped when it is not set, which is the case in CI: recordings hold real KG documents and are not kept in this repository.
+
+```matlab
+setenv("OMKG_KG_RECORDING", "/path/to/recording")
+runtests("omkg.test.replay.KgRecordingReplayTest")
+```
+
+`tools/benchmarks/benchmarkKgRecording.m` times the same reads (`summary = benchmarkKgRecording("/path/to/recording")`). It needs the `tests` folder on the path.
 
 ## Test Organization
 
