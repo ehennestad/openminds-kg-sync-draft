@@ -1,9 +1,9 @@
-function status = kgreleasestatus(target, options)
-% KGRELEASESTATUS Release status of instances in the EBRAINS Knowledge Graph
+function status = releaseStatus(target, options)
+% releaseStatus - Release status of instances in the EBRAINS Knowledge Graph
 %
 % Syntax:
-%   status = kgreleasestatus(target)
-%   status = kgreleasestatus(target, Name, Value)
+%   status = omkg.curation.releaseStatus(target)
+%   status = omkg.curation.releaseStatus(target, Name, Value)
 %
 % Description:
 %   Returns the release status of each instance itself, not of the
@@ -33,9 +33,9 @@ function status = kgreleasestatus(target, options)
 %       for example NotFound for an unknown identifier.
 %
 % Example:
-%   status = kgreleasestatus(datasetIdentifier)
+%   status = omkg.curation.releaseStatus(datasetIdentifier)
 %
-% See also: kgrelease, kgunrelease, kgpull
+% See also: omkg.curation.release, omkg.curation.unrelease, kgpull
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}

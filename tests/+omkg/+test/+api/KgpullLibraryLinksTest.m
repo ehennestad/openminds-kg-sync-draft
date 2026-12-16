@@ -55,7 +55,7 @@ classdef KgpullLibraryLinksTest < matlab.unittest.TestCase
             kgpull(testCase.DatasetVersionIri, Client=testCase.MockClient);
             kgpull(testCase.DatasetVersionIri, Client=testCase.MockClient);
 
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstancesBulk'), 1, ...
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(false), 1, ...
                 'The second pull should find the license in the controlled instance cache')
         end
 

@@ -1,14 +1,14 @@
-function kgunrelease(target, options)
-% KGUNRELEASE Withdraw the released version of instances in the EBRAINS Knowledge Graph
+function unrelease(target, options)
+% unrelease - Withdraw the released version of instances in the EBRAINS Knowledge Graph
 %
 % Syntax:
-%   kgunrelease(target)
-%   kgunrelease(target, Name, Value)
+%   omkg.curation.unrelease(target)
+%   omkg.curation.unrelease(target, Name, Value)
 %
 % Description:
 %   Removes the released version of each instance. The instance stays in
 %   its space as a draft (stage "IN_PROGRESS") and can be released again
-%   with kgrelease. Only the given instances are unreleased; instances
+%   with omkg.curation.release. Only the given instances are unreleased; instances
 %   they link to keep their own release status. The KG refuses to delete
 %   or move a released instance, so unrelease it first.
 %
@@ -32,11 +32,11 @@ function kgunrelease(target, options)
 %       unrelease, for example NotFound for an unknown identifier.
 %
 % Example:
-%   kgunrelease(dataset)
-%   kgreleasestatus(dataset)   % "UNRELEASED"
+%   omkg.curation.unrelease(dataset)
+%   omkg.curation.releaseStatus(dataset)   % "UNRELEASED"
 %   kgdelete(dataset)
 %
-% See also: kgrelease, kgreleasestatus, kgdelete
+% See also: omkg.curation.release, omkg.curation.releaseStatus, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}

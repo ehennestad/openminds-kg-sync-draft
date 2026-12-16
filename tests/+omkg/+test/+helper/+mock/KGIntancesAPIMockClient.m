@@ -2,12 +2,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % KGIntancesAPIMockClient - Comprehensive mock for all KG API endpoints
 %
 % This mock supports all EBRAINS KG API methods used across the toolbox:
-% - listInstances (for kglist)
+% - listInstances (for kglist and kgcount)
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
-% - releaseInstance, unreleaseInstance, getReleaseStatus (for kgrelease,
-%   kgunrelease, kgreleasestatus)
+% - releaseInstance, unreleaseInstance, getReleaseStatus (for omkg.curation.release,
+%   omkg.curation.unrelease, omkg.curation.releaseStatus)
+% - moveInstance (for omkg.curation.move)
 % - getInstancesBulk (for kgpull link resolution)
 %
 % Testing Methods:
@@ -37,6 +38,9 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         % Release status returned by getReleaseStatus, one per call in
         % order; the last one repeats
         ReleaseStatusResponses = "RELEASED"
+
+        % Stages in which getInstancesBulk with RawOutput finds no instance
+        MissingInStages = ebrains.kg.enum.KGStage.empty
 
         % Error simulation
         ErrorToThrow = []
@@ -142,7 +146,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         end
 
         %% KG API Method Implementations
-        function result = listInstances(obj, type, requiredParams, optionalParams, serverOptions)
+        function result = listInstances(obj, type, requiredParams, optionalParams, serverOptions, responseOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 type  (1,1) string
@@ -156,9 +160,10 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 optionalParams.size                   uint64
                 optionalParams.returnTotalResults     logical
                 serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+                responseOptions.RawOutput (1,1) logical = false
             end
 
-            obj.recordCall('listInstances', {type}, struct('requiredParams', requiredParams, 'optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.recordCall('listInstances', {type}, struct('requiredParams', requiredParams, 'optionalParams', optionalParams, 'serverOptions', serverOptions, 'RawOutput', responseOptions.RawOutput));
             obj.checkForError('listInstances');
             obj.simulateDelay();
 
@@ -166,6 +171,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 result = obj.selectPage(obj.ListResponse, optionalParams);
             else
                 result = obj.ListResponse;
+            end
+
+            if responseOptions.RawOutput
+                % The response text, with the number of nodes in
+                % ListResponse as the total the KG reports
+                result = sprintf('{"data":%s,"total":%d}', ...
+                    jsonencode(reshape(result, 1, [])), numel(obj.ListResponse));
             end
         end
 
@@ -289,6 +301,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             result = obj.DeleteResponse;
         end
 
+        function result = moveInstance(obj, identifier, space, optionalParams, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                space (1,1) string {mustBeNonzeroLengthText}
+                optionalParams.?ebrains.kg.query.ReturnOptions
+                optionalParams.returnIncomingLinks logical
+                optionalParams.incomingLinksPageSize int64
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('moveInstance', {identifier, space}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.checkForError('moveInstance');
+            result = [];
+        end
+
         function result = releaseInstance(obj, identifier, optionalParams, serverOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
@@ -327,7 +355,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             result = char(obj.ReleaseStatusResponses(min(callIndex, end)));
         end
 
-        function result = getInstancesBulk(obj, identifiers, stage, optionalParams, serverOptions)
+        function result = getInstancesBulk(obj, identifiers, stage, optionalParams, serverOptions, responseOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 identifiers (1,:) string
@@ -336,11 +364,24 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 optionalParams.returnIncomingLinks logical
                 optionalParams.incomingLinksPageSize int64
                 serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+                responseOptions.RawOutput (1,1) logical = false
             end
 
-            obj.recordCall('getInstancesBulk', {identifiers, stage}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.recordCall('getInstancesBulk', {identifiers, stage}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions, 'RawOutput', responseOptions.RawOutput));
             obj.checkForError('getInstancesBulk');
             obj.simulateDelay();
+
+            if responseOptions.RawOutput
+                % The response text of one stage: one entry per identifier,
+                % holding InstanceResponse unless the stage is listed in
+                % MissingInStages.
+                entries = containers.Map();
+                if ~isempty(obj.InstanceResponse) && ~any(obj.MissingInStages == stage)
+                    entries(char(identifiers(1))) = struct('data', obj.InstanceResponse);
+                end
+                result = ['{"data":', jsonencode(entries), '}'];
+                return
+            end
 
             result = obj.BulkResponse;
         end
@@ -490,6 +531,16 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             else
                 count = length(obj.getCallsFor(methodName));
             end
+        end
+
+        function count = countBulkCalls(obj, rawOutput)
+            % countBulkCalls - Number of getInstancesBulk calls with the given RawOutput
+            %
+            % kgpull reads a single requested identifier with
+            % RawOutput=true, one call per stage, and several identifiers
+            % and linked instances with RawOutput=false.
+            calls = obj.getCallsFor('getInstancesBulk');
+            count = sum(arrayfun(@(call) call.options.RawOutput == rawOutput, calls));
         end
 
         function clearCalls(obj)

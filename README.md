@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgrelease`, `kgunrelease` and `kgreleasestatus` release them, withdraw a release and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release`, `omkg.curation.unrelease` and `omkg.curation.releaseStatus` release instances, withdraw a release and report the release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -45,6 +45,16 @@ List only the instances whose properties hold given values (text is compared ign
 does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"))
 ```
 
+Look up instances by name with a `Filter` on the type's name property:
+```matlab
+datasets = kglist("Dataset", Filter=struct("fullName", "My dataset"))
+```
+
+Count the instances, with the same `Space`, `Stage` and `Filter` options:
+```matlab
+numDoes = kgcount("Person", Space="common", Filter=struct("familyName", "Doe"))
+```
+
 Download instances, and the instances they link to, one level deep:
 ```matlab
 dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
@@ -72,11 +82,16 @@ Delete instances:
 kgdelete(someInstance)
 ```
 
-Release instances, read their release status and withdraw a release (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`):
+Release instances, read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`) and withdraw a release:
 ```matlab
-kgrelease(someInstance)
-kgreleasestatus(someInstance)
-kgunrelease(someInstance)
+omkg.curation.release(someInstance)
+omkg.curation.releaseStatus(someInstance)
+omkg.curation.unrelease(someInstance)
+```
+
+Move instances to another space before they are released; they keep their KG identifiers:
+```matlab
+omkg.curation.move(someInstance, "collab-my-collab")
 ```
 
 Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:

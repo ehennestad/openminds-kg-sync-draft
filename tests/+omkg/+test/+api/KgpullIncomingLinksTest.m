@@ -36,7 +36,8 @@ classdef KgpullIncomingLinksTest < matlab.unittest.TestCase
 
             kgpull(testCase.SubjectId, Client=testCase.MockClient);
 
-            call = testCase.MockClient.getLastCallFor('getInstance');
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            call = calls(1);
             testCase.verifyFalse(isfield(call.options.optionalParams, 'returnIncomingLinks'))
         end
 
@@ -46,7 +47,8 @@ classdef KgpullIncomingLinksTest < matlab.unittest.TestCase
             [subject, links] = kgpull(testCase.SubjectId, Client=testCase.MockClient);
 
             testCase.verifyClass(subject, 'openminds.core.research.Subject')
-            call = testCase.MockClient.getLastCallFor('getInstance');
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            call = calls(1);
             testCase.verifyTrue(call.options.optionalParams.returnIncomingLinks)
             testCase.verifyGreaterThan(call.options.optionalParams.incomingLinksPageSize, 0)
 
