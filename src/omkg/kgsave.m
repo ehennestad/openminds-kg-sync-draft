@@ -31,7 +31,15 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %                    Update - merge with existing data. Empty local
 %                             properties are not sent, so Update never
 %                             clears a value in the KG.
-%                    Replace - completely replace existing data
+%                    Replace - completely replace existing data. kgsave
+%                             refuses, before anything is written, to
+%                             replace a KG instance whose values were not
+%                             all kept when it was read in this MATLAB
+%                             session (a property openMINDS does not
+%                             have, empty text, a value in a form
+%                             openMINDS does not accept), because the
+%                             Replace would delete them. The error is
+%                             OMKG:KGMetadataStore:ReplaceWouldDeleteValues.
 %         - NewInstanceSaveMode: What to do with an instance that has no
 %                    KG identifier (default: the NewInstanceSaveMode
 %                    preference, "match" unless changed).
@@ -62,6 +70,8 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %   unchanged as ME.cause{1}. Instances are saved one at a time in array
 %   order and nothing is rolled back: the instances before the failed one
 %   stay saved in the KG, and the instances after it are not saved.
+%   OMKG:KGMetadataStore:ReplaceWouldDeleteValues (see SaveMode) is raised
+%   as it is, before any instance is saved.
 %
 % Examples:
 %   % Save a single instance
@@ -105,6 +115,8 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
         'SaveMode', options.SaveMode, ...
         'NewInstanceSaveMode', options.NewInstanceSaveMode, ...
         'Verbose', options.Verbose);
+
+    metadataStore.assertReplaceKeepsValues(openmindsInstance)
 
     % Save instances and collect IDs
     numInstances = numel(openmindsInstance);

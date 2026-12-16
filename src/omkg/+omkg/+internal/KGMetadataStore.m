@@ -19,6 +19,11 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
 %   updated instead (see omkg.internal.kg.buildExistenceQuery). The
 %   identifying properties per type are listed in
 %   resources/defaults/identifying_properties.json.
+%
+% REPLACE:
+%   With SaveMode Replace, assertReplaceKeepsValues refuses to save an
+%   instance whose KG values were not all kept when it was read (see
+%   omkg.internal.DroppedValueLog): replacing it would delete them.
 
     properties (SetAccess = private)
         DefaultServer (1,1) ebrains.kg.enum.KGServer
@@ -97,8 +102,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             % Recursively save linked types
             for i = 1:numel(linkedTypes)
                 currentValue = linkedTypes{i};
-                if openminds.utility.isControlledInstance(currentValue) ...
-                        && omkg.internal.conversion.isOpenMindsInstanceIRI(string(currentValue.id))
+                if isLibraryInstance(currentValue)
                     % A library term already exists in the KG's
                     % "controlled" space and is not saved again. The link
                     % to it goes out with the term's openMINDS IRI as @id,
@@ -109,12 +113,6 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                     % a Subject created with species @id
                     % .../instances/species/musMusculus was stored linking
                     % to the KG UUID of that instance.
-                    %
-                    % The class check alone is not enough: TermSuggestion
-                    % is a controlled-term type but has no library
-                    % instance, so one carrying a blank-node id must be
-                    % saved like any other linked node, or the parent's
-                    % payload goes out with an @id the KG rejects.
                     continue
                 end
                 currentValue.save(obj);
@@ -150,6 +148,54 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                         obj.CreatedIdentifiers(char(queryJson)) = char(id);
                     end
                 end
+            end
+        end
+
+        function assertReplaceKeepsValues(obj, instances)
+        % assertReplaceKeepsValues - Error if a Replace would delete KG values that were not read
+        %
+        %   Checks every instance a save of instances would write: the
+        %   instances and the linked instances they reach, also through
+        %   embedded values. Errors with
+        %   OMKG:KGMetadataStore:ReplaceWouldDeleteValues, naming each such
+        %   instance and the paths of its values, when SaveMode is Replace
+        %   and the KG instance was read with values left out. Nothing is
+        %   checked for SaveMode Update, which never deletes a value.
+            arguments
+                obj (1,1) omkg.internal.KGMetadataStore
+                instances (1,:) openminds.Node
+            end
+
+            if obj.SaveMode ~= omkg.enum.SaveMode.Replace
+                return
+            end
+
+            log = omkg.internal.DroppedValueLog.instance();
+            problems = strings(1, 0);
+            visited = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+            pending = num2cell(instances);
+            while ~isempty(pending)
+                instance = pending{end};
+                pending(end) = [];
+                identifier = char(string(instance.id));
+                if instance.isReference() || isKey(visited, identifier) || isLibraryInstance(instance)
+                    continue
+                end
+                visited(identifier) = true;
+
+                droppedPaths = log.lookup(string(identifier));
+                if ~isempty(droppedPaths)
+                    problems(end+1) = sprintf('  %s "%s" (%s): %s', class(instance), ...
+                        string(instance), identifier, strjoin(droppedPaths, ", ")); %#ok<AGROW>
+                end
+                pending = [pending, instance.getLinkedInstances(), instance.getEmbeddedInstances()]; %#ok<AGROW>
+            end
+
+            if ~isempty(problems)
+                error("OMKG:KGMetadataStore:ReplaceWouldDeleteValues", ...
+                    ['SaveMode Replace would delete KG values that were left out when ', ...
+                    'these instances were read:\n%s\nSave with SaveMode Update, which ', ...
+                    'keeps them, or correct them in the KG first.'], strjoin(problems, newline))
             end
         end
 
@@ -309,4 +355,15 @@ function kgIRIs = matchIdentifiers(matches)
     end
     kgIRIs = string(cellfun(@(match) char(match.x_id), matches, 'UniformOutput', false));
     kgIRIs = reshape(kgIRIs, 1, []);
+end
+
+function tf = isLibraryInstance(instance)
+% isLibraryInstance - True for a controlled instance from the openMINDS library
+%
+%   A library instance is identified by its openMINDS IRI and is never
+%   written to the KG. The class check alone is not enough: TermSuggestion
+%   is a controlled-term type but has no library instance, so one carrying
+%   a blank-node id is saved like any other linked node.
+    tf = openminds.utility.isControlledInstance(instance) ...
+        && omkg.internal.conversion.isOpenMindsInstanceIRI(string(instance.id));
 end
