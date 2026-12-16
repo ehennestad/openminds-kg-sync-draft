@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -43,6 +43,11 @@ List one page of the people in a KG space:
 List only the instances whose properties hold given values (text is compared ignoring case):
 ```matlab
 does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"))
+```
+
+Count the instances, with the same `Space`, `Stage` and `Filter` options:
+```matlab
+numDoes = kgcount("Person", Space="common", Filter=struct("familyName", "Doe"))
 ```
 
 Download instances, and the instances they link to, one level deep:
