@@ -36,11 +36,17 @@ function [instances, incomingLinks] = kgpull(identifiers, options)
 %
 %   Stage - Stages to look in, in order of preference
 %       Type: ebrains.kg.enum.KGStage vector
-%       Default: ["RELEASED", "IN_PROGRESS"], i.e. the published version
-%       of an instance, or its draft if it is not released yet. The same
+%       Default: ["IN_PROGRESS", "RELEASED"], i.e. the draft of an
+%       instance, which holds every edit made since it was released, or
+%       its released version when the KG has no draft of it. The same
 %       preference applies to every linked instance that is downloaded.
-%       To edit an instance that is released, pass "IN_PROGRESS" to get
-%       its draft rather than the published copy.
+%       Reading drafts needs read rights on their space. For a single
+%       identifier, the KG answers a draft the user may not read with a
+%       permission error (HTTP 403), which kgpull raises; the next stage
+%       is tried only when the instance is not found (HTTP 404). When
+%       several instances are downloaded in one request, including linked
+%       instances, each one the KG does not return is looked up in the
+%       next stage. Pass "RELEASED" to read released versions only.
 %
 %   Server - KG server to download from
 %       Type: ebrains.kg.enum.KGServer

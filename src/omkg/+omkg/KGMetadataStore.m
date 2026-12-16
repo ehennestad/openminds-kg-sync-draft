@@ -18,7 +18,7 @@ classdef (Sealed) KGMetadataStore < openminds.interface.MetadataStore
 %   NumLinksToResolve - Levels of links load downloads, as for kgpull.
 %                       Default: 0
 %   Stage             - Stages load looks in, as for kgpull.
-%                       Default: ["RELEASED", "IN_PROGRESS"]
+%                       Default: ["IN_PROGRESS", "RELEASED"]
 %   Space, SaveMode, NewInstanceSaveMode, QueryClient, Verbose, DryRun
 %                     - As for kgsave.
 %   Server, Client    - KG server and API client, as for kgpull and kgsave.
