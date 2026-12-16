@@ -58,7 +58,7 @@ classdef KglistFilterTest < matlab.unittest.TestCase
 
             structure = testCase.queryStructure(1);
             testCase.verifyEqual(structure{1}.path, '@id')
-            filters = structure(2:end);
+            filters = reshape(structure(2:end), 1, []);
             paths = cellfun(@(item) string(item.path), filters);
             testCase.verifyEqual(sort(paths), ...
                 sort(openminds.constant.PropertyIRIPrefix + ["familyName", "givenName"]))
