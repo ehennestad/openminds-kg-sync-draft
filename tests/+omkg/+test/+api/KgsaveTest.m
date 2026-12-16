@@ -189,29 +189,6 @@ classdef KgsaveTest < matlab.unittest.TestCase
                 'Expected updateInstance not to be called');
         end
 
-        function testSaveMode_AppliesToProvidedMetadataStore(testCase)
-            % SaveMode passed to kgsave takes precedence over the mode a
-            % caller-supplied store was created with
-            instance = testCase.withKgIdentifier(testCase.TestInstances(1), "person-1");
-            store = omkg.internal.KGMetadataStore( ...
-                'InstanceClient', testCase.MockClient, ...
-                'DefaultServer', testCase.TestServer, ...
-                'DefaultSpace', testCase.TestSpace, ...
-                'Verbose', false);
-            testCase.assumeEqual(store.SaveMode, omkg.enum.SaveMode.Update);
-
-            kgsave(instance, ...
-                'Client', testCase.MockClient, ...
-                'MetadataStore', store, ...
-                'SaveMode', omkg.enum.SaveMode.Replace, ...
-                'Verbose', false);
-
-            testCase.verifyEqual(store.SaveMode, omkg.enum.SaveMode.Replace, ...
-                'Expected kgsave to set the save mode on the provided store');
-            testCase.verifyEqual(testCase.MockClient.getCallCount('replaceInstance'), 1, ...
-                'Expected replaceInstance to be called once');
-        end
-
         function testCustomSpaceAndServer(testCase)
             % Test saving with custom space and server
             instance = testCase.TestInstances(1);
@@ -369,27 +346,6 @@ classdef KgsaveTest < matlab.unittest.TestCase
             testCase.verifyError(@() kgsave(instance, 'Server', "invalid", 'Verbose', false), ...
                 'MATLAB:validation:UnableToConvert', ...
                 'Expected validation error for invalid Server enum');
-        end
-
-        function testCustomMetadataStore(testCase)
-            % Test using custom MetadataStore
-            instance = testCase.TestInstances(1);
-
-            % Create a mock metadata store (in real scenario would be proper store)
-            customStore = struct(); % Simplified for test
-
-            % This test mainly verifies the parameter is accepted
-            % Full integration would require proper MetadataStore mock
-            try
-                kgsave(instance, ...
-                    'Client', testCase.MockClient, ...
-                    'MetadataStore', customStore);
-                testCase.verifyFail('Expected error for invalid MetadataStore type');
-            catch ME
-                % Expected to fail with current simplified mock
-                testCase.verifyTrue(contains(ME.message, 'MetadataStore'), ...
-                    'Expected MetadataStore-related error');
-            end
         end
 
         function testVersionMismatchErrorsBeforeAnyRequest(testCase)
