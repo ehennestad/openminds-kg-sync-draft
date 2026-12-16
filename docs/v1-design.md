@@ -83,7 +83,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
 1. **Download.** `kglist` asks for one page (`InstancesClient.listInstances`). `kgpull` calls `omkg.internal.kg.downloadGraph`: one bulk request (`getInstancesBulk`) for the requested nodes, then one per link level up to `NumLinksToResolve`. Only links to KG IRIs are followed.
 2. **Library instances.** A link on a property that accepts a type with library instances (`openminds.internal.listControlledInstances`: species, units, licenses, brain atlas versions, ...) is looked up in `omkg.internal.ControlledInstanceCache`, a file that maps KG IRIs to openMINDS IRIs. Unknown ones are downloaded once, in the same bulk request style, and recorded. Such a link is read as the matching instance of the local openMINDS library.
 3. **Prepare.** `omkg.internal.KGDeserializer.parseToStructs` turns each KG node into the struct openMINDS reads: KG field names become property names, KG bookkeeping fields are removed (`omkg.internal.kg.simplifyNode`), properties stored under pre-v4 names are moved (`src/omkg/resources/defaults/legacy_property_names.json`), and values in a form openMINDS does not accept are changed when the meaning is clear (a number or KG UUID written as text, a timestamp in a date-only property) and dropped otherwise.
-4. **Build.** openMINDS_MATLAB's `openminds.base.Deserializer` builds one instance per node and wires links between the nodes of the read; links to nodes outside the read stay references. It runs in openMINDS_MATLAB's reading scope, which records list-rule violations in `SchemaViolations` instead of failing the node.
+4. **Build.** openMINDS_MATLAB's `openminds.base.Deserializer` builds one instance per node and wires links between the nodes of the read; links to nodes outside the read stay references. With `UnreadableNodePolicy` "warning" it records list-rule violations in `SchemaViolations` instead of failing the node, and leaves out, with a warning, a node whose links cannot be wired.
 5. **Report.** One `OMKG:KGDeserializer:ChangedValues` warning per read. The paths of the values left out are written to `omkg.internal.DroppedValueLog`, which the save path reads.
 
 ## Save path
@@ -119,25 +119,24 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 
 ## Replay and benchmark
 
-`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main`, model v4.0, MATLAB R2026a, on a laptop:
+`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main` at 2cea89e7, model v4.0, MATLAB R2026a, on a laptop:
 
 | Read | Result | Time |
 | --- | --- | --- |
-| Load the recording | 2,102 nodes | 2.2 s |
-| `kglist`, one page per type | 2,024 of 2,102 nodes read | 84.5 s (about 40 ms per node) |
-| `kgpull` of all nodes in one call | error, nothing returned | 134 s until the error |
+| Load the recording | 2,102 nodes | 2.0 s |
+| `kglist`, one page per type | 2,099 of 2,102 nodes read | 75.1 s (about 36 ms per node) |
+| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 184 s (about 88 ms per node) |
 
-Nodes `kglist` did not read, by cause:
+Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` and fails on any other unread node, and on a listed node that starts to be read.
 
 | Nodes | Cause | Where |
 | --- | --- | --- |
-| 36 | A link list shorter than the schema's minimum (Setup.hasPart, Project.hasPart) raises during link wiring | openMINDS_MATLAB: link wiring assigns outside a validation frame, so the reading scope does not apply |
-| 19 | A link list with a repeated item (ParcellationTerminology.hasEntity) | same |
-| 20 | WorkflowRecipeVersion: two nodes holding a reference to the same unread node, one through a mixed-type list, one through a single-type property; wiring assigns the mixed-type reference to the single-type property and the whole page fails | openMINDS_MATLAB link wiring |
 | 2 | Types not in openMINDS v4 (Phenotype, StimulusType) | by design |
 | 1 | A GRID IRI in the `www.` form, which the v4 GRIDID pattern rejects | openMINDS schema pattern |
 
-The `kgpull` error is the first cause: one node that fails during link wiring ends the call. Profiling `kglist` (120 nodes, 6 types) puts about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). A v0.x baseline on the same recording was not run.
+Values that were read with a change are reported, not lost: in the one-call `kgpull`, 133 values in 81 nodes were changed or dropped to fit v4.0, 70 nodes carry properties v4.0 does not have, 15 nodes link to openMINDS library instances the library lacks (brain atlas versions such as `AAL1_SPM2-vbeta1`), and 3 PipetteUsage nodes link through `hasPart` to a type the property does not accept; those links stay references.
+
+Profiling `kglist` (120 nodes, 6 types, before the openMINDS link-wiring changes) put about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). Why one `kgpull` of every node costs more than twice as much per node as `kglist` page by page is not yet profiled. A v0.x baseline on the same recording was not run.
 
 ## fairgraph parity
 
@@ -170,11 +169,9 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 
 ## Open questions
 
-1. **Link wiring in openMINDS_MATLAB raises for the whole read** (the 75 nodes and the `kgpull` error above). The fix belongs in openMINDS_MATLAB: the reading scope should cover link wiring, and a mixed-type reference must not be reused for a single-type property. kg-sync adds no workaround.
-2. **Speed.** 40 ms per node, mostly in openMINDS_MATLAB instance construction. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
-3. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
-4. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
-5. **openMINDS_MATLAB should read leniently by default** for documents it did not write, so that kg-sync need not open the reading scope itself.
-6. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
-7. **`DroppedValueLog` is per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked.
-8. **`Replace` on a matched instance.** With `"match"`, a local instance never read from the KG can be saved with `Replace` onto a KG instance and clear its values. Whether to refuse `Replace` for matched instances is open.
+1. **Speed.** 36 ms per node in `kglist`, mostly in openMINDS_MATLAB instance construction; 88 ms per node in one `kgpull` of 2,102 nodes. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
+2. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
+3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
+4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
+5. **`DroppedValueLog` is per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked.
+6. **`Replace` on a matched instance.** With `"match"`, a local instance never read from the KG can be saved with `Replace` onto a KG instance and clear its values. Whether to refuse `Replace` for matched instances is open.
