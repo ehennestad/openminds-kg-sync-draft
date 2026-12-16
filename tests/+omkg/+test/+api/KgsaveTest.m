@@ -404,7 +404,8 @@ classdef KgsaveTest < matlab.unittest.TestCase
         function testLargeInstanceArray(testCase)
             % Test performance with larger number of instances
             largeInstanceCount = 10;
-            instances = repmat(testCase.TestInstances(1), 1, largeInstanceCount);
+            instances = arrayfun(@(i) openminds.core.actors.Person('givenName', "Person " + i), ...
+                1:largeInstanceCount);
 
             ids = kgsave(instances, 'Client', testCase.MockClient, 'Verbose', false);
 

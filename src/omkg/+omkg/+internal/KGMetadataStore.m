@@ -65,6 +65,11 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         % the queries assertReplaceKeepsValues ran, so a save that follows
         % does not run them again.
         MatchedIdentifiers
+
+        % KG IRIs of the instances this store has written. An instance
+        % that several saved instances link to is reached once through
+        % each of them, and is written only the first time.
+        SavedIdentifiers
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         PayloadLogFolder (1,1) string = missing % todo: Expose in constructor?
@@ -88,6 +93,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             obj.IdentifyingProperties = readIdentifyingProperties();
             obj.CreatedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.MatchedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
+            obj.SavedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'logical');
         end
     end
 
@@ -99,7 +105,8 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                 options.IsEmbedded (1,1) logical = false
             end
 
-            if instance.isReference()
+            if instance.isReference() || ...
+                    (~options.IsEmbedded && isKey(obj.SavedIdentifiers, char(string(instance.id))))
                 id = instance.id;
                 return
             end
@@ -156,6 +163,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                         obj.CreatedIdentifiers(char(queryJson)) = char(id);
                     end
                 end
+                obj.SavedIdentifiers(char(id)) = true;
             end
         end
 
