@@ -75,6 +75,20 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
         end
 
         function [result, missingIds] = getInstancesBulk(obj, identifiers, varargin)
+            options = struct(varargin{2:end});
+            if isfield(options, "RawOutput") && options.RawOutput
+                % The response text: one entry per recorded identifier
+                entries = containers.Map();
+                for identifier = reshape(identifiers, 1, [])
+                    kgIRI = toKgIRI(identifier);
+                    if isKey(obj.NodesById, kgIRI)
+                        entries(char(identifier)) = struct('data', obj.NodesById(kgIRI));
+                    end
+                end
+                result = ['{"data":', jsonencode(entries), '}'];
+                missingIds = string.empty(1, 0);
+                return
+            end
             if isscalar(identifiers)
                 result = obj.getInstance(identifiers);
                 missingIds = string.empty(1, 0);

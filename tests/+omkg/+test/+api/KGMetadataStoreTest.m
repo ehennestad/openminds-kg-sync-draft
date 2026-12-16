@@ -52,7 +52,7 @@ classdef KGMetadataStoreTest < matlab.unittest.TestCase
             person = collection.get(testCase.PersonIri);
             testCase.verifyClass(person, 'openminds.core.actors.Person')
             testCase.verifyEqual(person.givenName, "Jane")
-            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstance', 1, ...
+            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstancesBulk', 1, ...
                 omkg.internal.util.getIdentifierUUID(testCase.PersonIri)))
         end
 

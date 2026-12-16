@@ -87,7 +87,7 @@ classdef KgpullTest < matlab.unittest.TestCase
                 'Should return openMINDS schema instance');
 
             % Verify client was called correctly
-            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstance', 1, testCase.TestIdentifier), ...
+            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstancesBulk', 1, testCase.TestIdentifier), ...
                 'Client should have been called with correct identifier');
         end
 
@@ -101,7 +101,7 @@ classdef KgpullTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(result, 'Should handle KG-prefixed identifiers');
 
             % Verify the UUID was extracted correctly for the API call
-            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstance', 1, testCase.TestIdentifier), ...
+            testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstancesBulk', 1, testCase.TestIdentifier), ...
                 'Client should extract UUID from prefixed identifier');
         end
 
@@ -135,10 +135,11 @@ classdef KgpullTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(result, ...
                 sprintf('Should resolve links at depth %d', linkDepths));
 
-            % Note: Link resolution testing requires mocking the global downloadInstancesBulk function
-            % For now, we verify that the main getInstance call was made
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1, ...
-                sprintf('Should call getInstance for depth %d', linkDepths));
+            % The requested node is read first, through the bulk endpoint
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            testCase.verifyEqual(calls(1).args{1}, testCase.TestIdentifier)
+            testCase.verifyTrue(calls(1).options.RawOutput, ...
+                sprintf('Should read the requested node as raw text for depth %d', linkDepths));
         end
 
         function testServerOption(testCase)
@@ -158,10 +159,28 @@ classdef KgpullTest < matlab.unittest.TestCase
 
             kgpull(testCase.TestIdentifier, 'Client', testCase.MockClient);
 
-            expected = [ebrains.kg.enum.KGStage.IN_PROGRESS, ebrains.kg.enum.KGStage.RELEASED];
-            call = testCase.MockClient.getLastCallFor('getInstance');
-            testCase.verifyEqual(call.options.stage, expected, ...
-                'The instance should be looked up in IN_PROGRESS, then RELEASED, by default');
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            testCase.verifyEqual(calls(1).args{2}, ebrains.kg.enum.KGStage.IN_PROGRESS, ...
+                'The instance should be looked up in IN_PROGRESS first by default');
+            testCase.verifyNumElements(calls, 1, ...
+                'An instance found in IN_PROGRESS should not be looked up again');
+        end
+
+        function testOneInstanceWithoutDraftIsReadReleased(testCase)
+            % A user without read rights on the draft gets no entry from
+            % the bulk endpoint in IN_PROGRESS, and the released version
+            % from the next request.
+            testCase.MockClient.MissingInStages = ebrains.kg.enum.KGStage.IN_PROGRESS;
+
+            person = kgpull(testCase.TestIdentifier, 'Client', testCase.MockClient);
+
+            testCase.verifyClass(person, 'openminds.core.Person')
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            testCase.verifyEqual([calls(1:2).args], {testCase.TestIdentifier, ...
+                ebrains.kg.enum.KGStage.IN_PROGRESS, testCase.TestIdentifier, ...
+                ebrains.kg.enum.KGStage.RELEASED})
+            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 0, ...
+                'GET /instances/{id} refuses a user without curator rights in every stage')
         end
 
         function testStageOptionIsForwarded(testCase)
@@ -170,9 +189,9 @@ classdef KgpullTest < matlab.unittest.TestCase
 
             kgpull(testCase.TestIdentifier, 'Stage', "RELEASED", 'Client', testCase.MockClient);
 
-            call = testCase.MockClient.getLastCallFor('getInstance');
-            testCase.verifyEqual(call.options.stage, ebrains.kg.enum.KGStage.RELEASED, ...
-                'The Stage option should be passed to getInstance unchanged');
+            calls = testCase.MockClient.getCallsFor('getInstancesBulk');
+            testCase.verifyEqual(calls(1).args{2}, ebrains.kg.enum.KGStage.RELEASED, ...
+                'The Stage option should reach the client unchanged');
         end
 
         function testEmptyResponse(testCase)
@@ -182,15 +201,15 @@ classdef KgpullTest < matlab.unittest.TestCase
 
             testCase.verifyError(...
                 @() kgpull(testCase.TestIdentifier, 'Client', testCase.MockClient), ...
-                'EBRAINS:KG:InstanceNotFound', ...
-                'Should handle empty KG response gracefully');
+                'OMKG:kgpull:NothingRead', ...
+                'An instance that no stage holds should raise NothingRead');
         end
 
         function testClientError(testCase)
             % Test handling of client errors
 
             testException = MException('MATLAB:test:MockError', 'Network error');
-            testCase.MockClient.setError('getInstance', testException);
+            testCase.MockClient.setError('getInstancesBulk', testException);
 
             testCase.verifyError(...
                 @() kgpull(testCase.TestIdentifier, 'Client', testCase.MockClient), ...
