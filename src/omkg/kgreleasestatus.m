@@ -35,7 +35,7 @@ function status = kgreleasestatus(target, options)
 % Example:
 %   status = kgreleasestatus(datasetIdentifier)
 %
-% See also: kgrelease, kgpull
+% See also: kgrelease, kgunrelease, kgpull
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
