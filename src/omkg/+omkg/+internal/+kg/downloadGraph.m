@@ -54,7 +54,7 @@ function [kgNodes, numRequestedNodes, incomingLinks] = downloadGraph(identifiers
         identifiers (1,:) string
         options.NumLinksToResolve (1,1) double {mustBeNonnegative, mustBeInteger} = 0
         options.IncomingLinksPageSize (1,1) double {mustBeNonnegative, mustBeInteger} = 0
-        options.Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["RELEASED", "IN_PROGRESS"]
+        options.Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["IN_PROGRESS", "RELEASED"]
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
     end
