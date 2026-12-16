@@ -1,0 +1,56 @@
+function ids = saveInstances(instances, options)
+% saveInstances - Save openMINDS instances, and the instances they link to, to the KG
+%
+% Syntax:
+%   ids = omkg.internal.kg.saveInstances(instances, options)
+%
+% Description:
+%   The save path of kgsave and omkg.KGMetadataStore.save. Creates one
+%   omkg.internal.KGInstanceWriter for the call, checks a SaveMode Replace
+%   with its assertReplaceKeepsValues before anything is written, and saves
+%   the instances one at a time in order. Each instance is written once,
+%   however often it is reached. Library instances are not written.
+%
+% Input Arguments:
+%   instances - Row cell array of openminds.Node instances
+%   options   - omkg.internal.SaveOptions, or a subclass, with every
+%               option resolved (see omkg.internal.resolveOptions)
+%
+% Output Arguments:
+%   ids - KG identifiers of the instances, in order (string row)
+%
+% Errors:
+%   OMKG:kgsave:SaveFailed - saving an instance failed. The message gives
+%   its position; the underlying error is ME.cause{1}. The instances before
+%   it stay saved. The errors of assertReplaceKeepsValues are raised as
+%   they are.
+
+    arguments
+        instances (1,:) cell
+        options (1,1) omkg.internal.SaveOptions
+    end
+
+    writer = omkg.internal.KGInstanceWriter( ...
+        'Serializer', omkg.internal.KGSerializer(), ...
+        'InstanceClient', options.Client, ...
+        'QueryClient', options.QueryClient, ...
+        'DefaultServer', options.Server, ...
+        'DefaultSpace', options.Space, ...
+        'SaveMode', options.SaveMode, ...
+        'NewInstanceSaveMode', options.NewInstanceSaveMode, ...
+        'Verbose', options.Verbose);
+
+    writer.assertReplaceKeepsValues(instances)
+
+    numInstances = numel(instances);
+    ids = strings(1, numInstances);
+    for i = 1:numInstances
+        try
+            ids(i) = instances{i}.save(writer);
+        catch ME
+            saveError = MException("OMKG:kgsave:SaveFailed", ...
+                "Failed to save instance %d of %d: %s", i, numInstances, ME.message);
+            throw(saveError.addCause(ME))
+        end
+    end
+end

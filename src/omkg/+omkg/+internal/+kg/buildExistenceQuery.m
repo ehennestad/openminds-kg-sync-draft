@@ -38,7 +38,7 @@ function queryJson = buildExistenceQuery(instance, identifyingProperties)
 % Output Arguments:
 %   queryJson - The query as JSON text (string), or "".
 %
-% See also: omkg.internal.KGMetadataStore
+% See also: omkg.internal.KGInstanceWriter
 
     arguments
         instance (1,1) openminds.Node

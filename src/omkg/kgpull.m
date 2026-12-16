@@ -26,6 +26,8 @@ function instances = kgpull(identifiers, options)
 %       are downloaded in one request.
 %
 % Name-Value Arguments:
+%   omkg.KGMetadataStore takes the same options, to load a collection.
+%
 %   NumLinksToResolve - How many levels of links to follow and download
 %       Type: double (nonnegative integer)
 %       Default: 0, i.e. links are left as references. Each level costs one
@@ -71,33 +73,14 @@ function instances = kgpull(identifiers, options)
 
     arguments
         identifiers (1,:) string {mustBeNonempty, omkg.internal.validator.mustBeValidKGIdentifier}
-        options.NumLinksToResolve (1,1) double {mustBeNonnegative, mustBeInteger} = 0
-        options.Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["RELEASED", "IN_PROGRESS"]
-        options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
-        options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
+        options.?omkg.internal.PullOptions
     end
 
     omkg.internal.checkEnvironment()
 
-    nvPairs = namedargs2cell(options);
-    [kgNodes, numRequestedNodes] = omkg.internal.kg.downloadGraph(identifiers, nvPairs{:});
-    graph = omkg.internal.KGDeserializer().deserialize(kgNodes);
+    options = omkg.internal.resolveOptions("omkg.internal.PullOptions", options);
+    [~, instances] = omkg.internal.kg.pullGraph(identifiers, options);
 
-    % The requested instances, in the order the KG returned them, which is
-    % the order they were asked for. An instance that could not be read is
-    % not in the graph.
-    graphIds = string(cellfun(@(instance) char(instance.id), graph, 'UniformOutput', false));
-    requestedIds = string(cellfun(@(node) char(node.at_id), kgNodes(1:numRequestedNodes), ...
-        'UniformOutput', false));
-    [isRead, position] = ismember(requestedIds, graphIds);
-
-    if ~any(isRead)
-        error('OMKG:kgpull:NothingRead', ...
-            ['None of the requested instances could be read. The warning ', ...
-            'above says why for each one.'])
-    end
-
-    instances = graph(position(isRead));
     classNames = cellfun(@class, instances, 'UniformOutput', false);
     if isscalar(unique(classNames))
         instances = [instances{:}];
