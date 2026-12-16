@@ -359,14 +359,15 @@ classdef KGDeserializer < openminds.base.Deserializer
         %   Every node of the read gets an entry, empty when nothing was
         %   left out, so a later read replaces what an earlier one logged.
             log = omkg.internal.DroppedValueLog.instance();
-            droppedIdentifiers = [obj.DroppedValues.Identifier];
+            % string() keeps the comparison defined when nothing was dropped
+            droppedIdentifiers = string([obj.DroppedValues.Identifier]);
+            droppedPaths = string([obj.DroppedValues.Property]);
             for i = 1:numel(kgNodes)
                 identifier = nodeIdentifier(kgNodes{i});
                 if identifier == ""
                     continue
                 end
-                paths = [obj.DroppedValues(droppedIdentifiers == identifier).Property];
-                log.record(identifier, reshape(string(paths), 1, []))
+                log.record(identifier, reshape(droppedPaths(droppedIdentifiers == identifier), 1, []))
             end
         end
 
