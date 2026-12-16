@@ -125,7 +125,7 @@ classdef ControlledInstanceCache < handle
         function record(obj, kgIRI, openMindsIRI)
             % record - Remember the openMINDS IRI of a KG controlled instance
             %
-            %   Does nothing while the cache is disabled. A new entry is
+            %   A new entry is
             %   written to disk immediately: new entries are rare once the
             %   cache is warm, and this keeps the file correct without a
             %   save step at every call site.
