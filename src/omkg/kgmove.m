@@ -44,7 +44,7 @@ function kgmove(target, space, options)
 %   person = kgpull(personIdentifier);
 %   kgmove(person, "collab-my-collab")
 %
-% See also: kgsave, kgrelease, kgdelete
+% See also: kgspaces, kgsave, kgrelease, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
