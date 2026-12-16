@@ -1,0 +1,119 @@
+classdef KgsavePayloadTest < matlab.unittest.TestCase
+% KgsavePayloadTest - What kgsave sends for embedded values, library terms and mixed-type links
+%
+%   Embedded values are written inside the payload of the instance that
+%   holds them and are not created on their own. Library instances
+%   (controlled terms, units) are linked by their openMINDS IRI and not
+%   created. Linked instances, also those of a property that accepts
+%   several types, are created first, and the payload links to the KG IRI
+%   each was given. The KG client is the mock KGIntancesAPIMockClient,
+%   which answers a create with the full KG IRI of the new instance.
+
+    properties (Constant)
+        PropertyPrefix = "https___openminds_om_i_org_props_"
+        LibraryPrefix = "https://openminds.om-i.org/instances/"
+    end
+
+    properties
+        MockClient omkg.test.helper.mock.KGIntancesAPIMockClient
+    end
+
+    methods (TestClassSetup)
+        function setupEnvironment(testCase)
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
+        end
+    end
+
+    methods (TestMethodSetup)
+        function createClient(testCase)
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            testCase.MockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+        end
+    end
+
+    methods (Test)
+        function testEmbeddedValueIsSentInline(testCase)
+            state = testCase.createSubjectState();
+
+            testCase.save(state);
+
+            calls = testCase.MockClient.getCallsFor('createNewInstanceWithId');
+            testCase.assertNumElements(calls, 1, ...
+                'Only the subject state is created: the age is embedded and the terms are library instances')
+            payload = jsondecode(calls(1).args{2});
+            age = payload.(testCase.PropertyPrefix + "age");
+            testCase.verifyEqual(string(age.x_type), "https://openminds.om-i.org/types/QuantitativeValue")
+            testCase.verifyEqual(age.(testCase.PropertyPrefix + "value"), 12)
+        end
+
+        function testLibraryTermInEmbeddedValueIsLinkedByIri(testCase)
+            testCase.save(testCase.createSubjectState());
+
+            payload = testCase.lastCreatedPayload();
+            age = payload.(testCase.PropertyPrefix + "age");
+            testCase.verifyEqual(string(age.(testCase.PropertyPrefix + "unit").x_id), ...
+                testCase.LibraryPrefix + "unitOfMeasurement/week")
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "ageCategory").x_id), ...
+                testCase.LibraryPrefix + "ageCategory/adult")
+        end
+
+        function testMixedTypeLinksAreCreatedFirst(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+            datasetVersion = openminds.core.products.DatasetVersion('shortName', "test");
+            datasetVersion.author = {person, organization};
+
+            testCase.save(datasetVersion);
+
+            calls = testCase.MockClient.getCallsFor('createNewInstanceWithId');
+            testCase.assertNumElements(calls, 3)
+            createdTypes = arrayfun(@(call) string(jsondecode(call.args{2}).x_type), calls);
+            testCase.verifyEqual(createdTypes(end), "https://openminds.om-i.org/types/DatasetVersion", ...
+                'The authors must be created before the dataset version that links to them')
+
+            authorLinks = jsondecode(calls(end).args{2}).(testCase.PropertyPrefix + "author");
+            authorIds = string({authorLinks.x_id});
+            testCase.verifyEqual(sort(authorIds), sort([string(person.id), string(organization.id)]))
+            testCase.verifyTrue(all(startsWith(authorIds, omkg.internal.constants.KgInstanceIRIPrefix)), ...
+                'Each author must be linked by the KG IRI it was created with')
+        end
+
+        function testLibraryInstanceInMixedTypeLinkIsNotCreated(testCase)
+            % species accepts a Species or a Strain; musMusculus is a
+            % library Species.
+            state = testCase.createSubjectState();
+            subject = openminds.core.research.Subject( ...
+                'species', openminds.instanceFromIRI(testCase.LibraryPrefix + "species/musMusculus"), ...
+                'studiedState', state);
+
+            testCase.save(subject);
+
+            calls = testCase.MockClient.getCallsFor('createNewInstanceWithId');
+            testCase.assertNumElements(calls, 2, 'The state and the subject are created, the species is not')
+            payload = jsondecode(calls(end).args{2});
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "species").x_id), ...
+                testCase.LibraryPrefix + "species/musMusculus")
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "studiedState").x_id), ...
+                string(state.id))
+        end
+    end
+
+    methods (Access = private)
+        function save(testCase, instance)
+            kgsave(instance, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+        end
+
+        function payload = lastCreatedPayload(testCase)
+            call = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            payload = jsondecode(call.args{2});
+        end
+
+        function state = createSubjectState(testCase)
+            age = openminds.core.miscellaneous.QuantitativeValue('value', 12, ...
+                'unit', openminds.instanceFromIRI(testCase.LibraryPrefix + "unitOfMeasurement/week"));
+            state = openminds.core.research.SubjectState( ...
+                'ageCategory', openminds.instanceFromIRI(testCase.LibraryPrefix + "ageCategory/adult"), ...
+                'age', age);
+        end
+    end
+end
