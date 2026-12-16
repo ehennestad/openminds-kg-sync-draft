@@ -240,10 +240,10 @@ classdef KGDeserializer < openminds.base.Deserializer
         function [link, isKept] = textToLink(obj, text, documentId, path)
         % textToLink - Read text on a linked property as a link to a KG instance
             text = strtrim(string(text));
-            uuid = omkg.util.getIdentifierUUID(text);
+            uuid = omkg.internal.util.getIdentifierUUID(text);
             isKept = ~isempty(regexp(uuid, obj.UUIDPattern, 'once'));
             if isKept
-                link = struct('at_id', char(omkg.constants.KgInstanceIRIPrefix + "/" + uuid));
+                link = struct('at_id', char(omkg.internal.constants.KgInstanceIRIPrefix + "/" + uuid));
                 obj.addChange(documentId, path, "read text holding a KG UUID as a link")
             else
                 link = [];

@@ -21,7 +21,7 @@ classdef UUIDExtractionTest < matlab.unittest.TestCase
         function testUUIDExtractionFromBareUUID(testCase)
             % Test extraction from bare UUID (should return same)
 
-            extracted = omkg.util.getIdentifierUUID(testCase.TestUUID);
+            extracted = omkg.internal.util.getIdentifierUUID(testCase.TestUUID);
             testCase.verifyEqual(extracted, testCase.TestUUID, ...
                 'Should return same UUID when no prefix');
         end
@@ -29,9 +29,9 @@ classdef UUIDExtractionTest < matlab.unittest.TestCase
         function testUUIDExtractionFromPrefixedUUID(testCase)
             % Test extraction from KG-prefixed UUID
 
-            kgPrefix = omkg.constants.KgInstanceIRIPrefix;
+            kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
             prefixedUUID = kgPrefix + "/" + testCase.TestUUID;
-            extracted = omkg.util.getIdentifierUUID(prefixedUUID);
+            extracted = omkg.internal.util.getIdentifierUUID(prefixedUUID);
             testCase.verifyEqual(extracted, testCase.TestUUID, ...
                 'Should extract UUID from prefixed identifier');
         end
@@ -45,12 +45,12 @@ classdef UUIDExtractionTest < matlab.unittest.TestCase
                 "6ba7b811-9dad-11d1-80b4-00c04fd430c9"
             };
 
-            kgPrefix = omkg.constants.KgInstanceIRIPrefix;
+            kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
 
             for i = 1:length(testUUIDs)
                 uuid = testUUIDs{i};
                 prefixed = kgPrefix + "/" + uuid;
-                extracted = omkg.util.getIdentifierUUID(prefixed);
+                extracted = omkg.internal.util.getIdentifierUUID(prefixed);
                 testCase.verifyEqual(extracted, uuid, ...
                     sprintf('Should extract UUID %d correctly', i));
             end

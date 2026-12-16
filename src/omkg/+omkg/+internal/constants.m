@@ -5,8 +5,8 @@ classdef constants
 % including wrapped EBRAINS constants for consistency and openMINDS-specific values.
 %
 % Usage:
-%   kgPrefix = omkg.constants.KgInstanceIRIPrefix;
-%   omNamespace = omkg.constants.OpenMINDSNamespaceIRI;
+%   kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
+%   omNamespace = omkg.internal.constants.OpenMINDSNamespaceIRI;
 
     properties (Constant)
         % EBRAINS Knowledge Graph constants (wrapped for consistency)

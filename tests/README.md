@@ -27,14 +27,14 @@ tests/
 │   │   └── +conversion/           # Conversion component tests
 │   │
 │   ├── +util/                      # Utility function tests
-│   │   ├── ConstantsTest.m        # Tests for omkg.constants.*
+│   │   ├── ConstantsTest.m        # Tests for omkg.internal.constants.*
 │   │   ├── GetOrdinalStringTest.m
 │   │   ├── PreferencesTest.m
 │   │   ├── SpaceConfigurationTest.m
-│   │   └── UUIDExtractionTest.m   # Tests for omkg.util.getIdentifierUUID()
+│   │   └── UUIDExtractionTest.m   # Tests for omkg.internal.util.getIdentifierUUID()
 │   │
 │   ├── +validator/                 # Validator tests
-│   │   └── ValidatorTest.m        # Tests for omkg.validator.*
+│   │   └── ValidatorTest.m        # Tests for omkg.internal.validator.*
 │   │
 │   ├── +fixtures/                  # Test fixtures (NOT actual tests)
 │   │   └── PreferencesFixture.m

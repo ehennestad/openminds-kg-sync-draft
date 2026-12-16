@@ -76,7 +76,7 @@ function [instances, nextPage] = kglist(type, options)
 
     space = options.Space;
     if space == "auto"
-        space = omkg.util.resolveSpace(type);
+        space = omkg.internal.util.resolveSpace(type);
     end
 
     request = {"stage", options.Stage, "space", space, "from", options.From, ...

@@ -544,7 +544,7 @@ classdef KgsaveTest < matlab.unittest.TestCase
         function instance = withKgIdentifier(~, instance, uuid)
             % Give an instance a KG identifier so that saving it takes the
             % update/replace path instead of creating a new instance
-            instance.id = omkg.constants.KgInstanceIRIPrefix + "/" + uuid;
+            instance.id = omkg.internal.constants.KgInstanceIRIPrefix + "/" + uuid;
         end
 
         function wasMethodCalled = methodWasCalled(testCase, methodName)

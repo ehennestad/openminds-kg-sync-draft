@@ -43,7 +43,7 @@ function kgdelete(target, kgOptions, options)
 % See also: kgsave, kglist, kgpull
 
     arguments
-        target {omkg.validator.mustBeInstanceOrIdentifier}
+        target {omkg.internal.validator.mustBeInstanceOrIdentifier}
         kgOptions.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
         options.Verbose (1,1) logical = true
@@ -76,7 +76,7 @@ function kgdelete(target, kgOptions, options)
     end
 
     % Extract UUID and delete
-    uuid = omkg.util.getIdentifierUUID(instanceId);
+    uuid = omkg.internal.util.getIdentifierUUID(instanceId);
 
     % Pass server options to client
     nvPairs = namedargs2cell(kgOptions);

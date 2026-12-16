@@ -1,7 +1,7 @@
 classdef PreferencesFixture < matlab.unittest.fixtures.Fixture
 % PreferencesFixture - Snapshot and restore omkg preferences
 %
-%   omkg.util.Preferences is a singleton that persists to a file in
+%   omkg.internal.util.Preferences is a singleton that persists to a file in
 %   prefdir, i.e. the real preferences used outside of tests. Applying
 %   this fixture captures the current values on setup and registers a
 %   teardown that restores them, so a test suite that changes

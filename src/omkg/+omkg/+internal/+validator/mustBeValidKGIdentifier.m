@@ -12,6 +12,6 @@ function mustBeValidKGIdentifier(identifier)
     end
 
     for i = 1:numel(identifier)
-        omkg.validator.mustBeValidUUID(omkg.util.getIdentifierUUID(identifier(i)))
+        omkg.internal.validator.mustBeValidUUID(omkg.internal.util.getIdentifierUUID(identifier(i)))
     end
 end

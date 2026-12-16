@@ -16,7 +16,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
 
     methods (TestClassSetup)
         function preserveRealPreferences(testCase)
-            % omkg.util.Preferences persists to a file in prefdir - the
+            % omkg.internal.util.Preferences persists to a file in prefdir - the
             % real preferences used outside of tests. Applying this
             % fixture restores whatever was there before this class ran,
             % regardless of what the tests below do to it.
@@ -27,7 +27,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
     methods (TestMethodSetup)
         function setupEach(~)
             % Setup for each test - reset preferences to defaults
-            prefs = omkg.util.Preferences.getSingleton();
+            prefs = omkg.internal.util.Preferences.getSingleton();
             prefs.reset();
         end
     end
@@ -39,7 +39,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
 
             result = omkg.getpref();
 
-            testCase.verifyClass(result, 'omkg.util.Preferences', ...
+            testCase.verifyClass(result, 'omkg.internal.util.Preferences', ...
                 'getpref() should return Preferences object');
             testCase.verifyTrue(isa(result, 'handle'), ...
                 'Preferences should be a handle class');
@@ -217,7 +217,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
 
             result = omkg.setpref("DefaultSpace", "test_return");
 
-            testCase.verifyClass(result, 'omkg.util.Preferences', ...
+            testCase.verifyClass(result, 'omkg.internal.util.Preferences', ...
                 'setpref should return Preferences object');
             testCase.verifyEqual(result.DefaultSpace, "test_return", ...
                 'Returned object should have the updated value');
@@ -244,7 +244,7 @@ classdef PreferencesTest < matlab.unittest.TestCase
     methods (TestMethodTeardown)
         function teardownEach(~)
             % Cleanup after each test - reset preferences to defaults
-            prefs = omkg.util.Preferences.getSingleton();
+            prefs = omkg.internal.util.Preferences.getSingleton();
             prefs.reset();
         end
     end

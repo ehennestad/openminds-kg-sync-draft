@@ -15,7 +15,7 @@ function pref = getpref(preferenceName)
         preferenceName (1,1) string = missing
     end
 
-    pref = omkg.util.Preferences.getSingleton;
+    pref = omkg.internal.util.Preferences.getSingleton;
 
     if ~ismissing(preferenceName)
         pref = pref.(preferenceName);

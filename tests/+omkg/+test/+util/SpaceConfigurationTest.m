@@ -63,9 +63,9 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testConstructorWithValidData(testCase)
             % Test constructor with valid configuration data
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
-            testCase.verifyClass(config, 'omkg.util.SpaceConfiguration', ...
+            testCase.verifyClass(config, 'omkg.internal.util.SpaceConfiguration', ...
                 'Constructor should return SpaceConfiguration object');
             testCase.verifyEqual(config.Data, testCase.SampleConfig, ...
                 'Data property should match input');
@@ -79,7 +79,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             % Test constructor with file path
 
             testFilePath = "/path/to/config.json";
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig, testFilePath);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig, testFilePath);
 
             testCase.verifyEqual(config.FilePath, testFilePath, ...
                 'FilePath should be set correctly');
@@ -88,7 +88,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testGetSpaceExactMapping(testCase)
             % Test getSpace with exact class mapping
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Test exact mappings
             space = config.getSpace(openminds.enum.Types.Person);
@@ -103,7 +103,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testGetSpaceModuleDefault(testCase)
             % Test getSpace falling back to module default
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             expectedValue = config.Data.core.default;
             actualValue = config.getSpace(openminds.enum.Types.Consortium);
@@ -113,7 +113,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testSetModuleDefault(testCase)
             % Test setting module defaults
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Set a new default
             config.setModuleDefault(openminds.enum.Modules.core, "detailed");
@@ -131,7 +131,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testClearGroupDefault(testCase)
             % Test clearing group defaults
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Clear existing default
             config.clearGroupDefault(openminds.enum.Modules.core);
@@ -145,7 +145,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testAssignClass(testCase)
             % Test assigning a class to a space
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Assign Person to detailed space (move from common)
             config.assignClass("detailed", openminds.enum.Types.Person);
@@ -172,7 +172,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testAssignClassToNonexistentSpace(testCase)
             % Test error when assigning to nonexistent space
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             testCase.verifyError(...
                 @() config.assignClass("nonexistent", openminds.enum.Types.Person), ...
@@ -183,7 +183,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testUnassignClass(testCase)
             % Test removing a class from all spaces
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Clear the core module default so getSpace will error after unassignment
             config.clearGroupDefault(openminds.enum.Modules.core);
@@ -207,7 +207,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testUnassignNonexistentClass(testCase)
             % Test warning when unassigning nonexistent class
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % This should issue a warning but not error
             testCase.verifyWarning(...
@@ -219,7 +219,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testUnassignClassSilent(testCase)
             % Test silent unassignment (no warning)
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % This should not issue a warning
             testCase.verifyWarningFree(...
@@ -230,7 +230,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testSaveWithFilePath(testCase)
             % Test saving configuration to specified file
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             % Save to temp file
             config.save(testCase.TempFilePath);
@@ -247,7 +247,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testSaveWithObjectFilePath(testCase)
             % Test saving using object's FilePath property
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig, testCase.TempFilePath);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig, testCase.TempFilePath);
 
             % Save without specifying path (should use object's FilePath)
             config.save();
@@ -259,7 +259,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
         function testSaveWithoutFilePath(testCase)
             % Test error when saving without file path
 
-            config = omkg.util.SpaceConfiguration(testCase.SampleConfig);
+            config = omkg.internal.util.SpaceConfiguration(testCase.SampleConfig);
 
             testCase.verifyError(@() config.save(), ...
                 'OMKG:SpaceConfiguration:NoFilePath', ...
@@ -276,9 +276,9 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             fclose(fid);
 
             % Load configuration
-            config = omkg.util.SpaceConfiguration.load(testCase.TempFilePath);
+            config = omkg.internal.util.SpaceConfiguration.load(testCase.TempFilePath);
 
-            testCase.verifyClass(config, 'omkg.util.SpaceConfiguration', ...
+            testCase.verifyClass(config, 'omkg.internal.util.SpaceConfiguration', ...
                 'Should return SpaceConfiguration object');
             testCase.verifyEqual(string(config.Data.core.default), testCase.SampleConfig.core.default, ...
                 'Loaded data should match original');
@@ -292,7 +292,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             nonexistentPath = fullfile(testCase.TestDataDir, 'nonexistent.json');
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration.load(nonexistentPath), ...
+                @() omkg.internal.util.SpaceConfiguration.load(nonexistentPath), ...
                 'OMKG:SpaceConfiguration:NotFound', ...
                 'Should error when file not found');
         end
@@ -301,9 +301,9 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             % Test creating configuration from JSON text
 
             jsonText = jsonencode(testCase.SampleConfig);
-            config = omkg.util.SpaceConfiguration.fromJSONText(jsonText);
+            config = omkg.internal.util.SpaceConfiguration.fromJSONText(jsonText);
 
-            testCase.verifyClass(config, 'omkg.util.SpaceConfiguration', ...
+            testCase.verifyClass(config, 'omkg.internal.util.SpaceConfiguration', ...
                 'Should return SpaceConfiguration object');
             testCase.verifyEqual(string(config.Data.core.default), testCase.SampleConfig.core.default, ...
                 'Data should match original');
@@ -317,7 +317,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             invalidJSON = "{ invalid json }";
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration.fromJSONText(invalidJSON), ...
+                @() omkg.internal.util.SpaceConfiguration.fromJSONText(invalidJSON), ...
                 'MATLAB:json:ExpectedNameOrEnd', ...
                 'Should error with invalid JSON');
         end
@@ -329,7 +329,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             invalidConfig = [struct(), struct()];
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration(invalidConfig), ...
+                @() omkg.internal.util.SpaceConfiguration(invalidConfig), ...
                 'MATLAB:validation:IncompatibleSize', ...
                 'Should error with invalid config structure');
         end
@@ -342,7 +342,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             duplicateConfig.core.detailed = {"Person", "Affiliation"}; % Person also in common
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration(duplicateConfig), ...
+                @() omkg.internal.util.SpaceConfiguration(duplicateConfig), ...
                 'OMKG:SpaceConfiguration:ClassDuplicate', ...
                 'Should error when class appears in multiple spaces');
         end
@@ -355,7 +355,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             duplicateConfig.computation.common = {"SomeClass"}; % common also in core
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration(duplicateConfig), ...
+                @() omkg.internal.util.SpaceConfiguration(duplicateConfig), ...
                 'OMKG:SpaceConfiguration:SpaceAmbiguity', ...
                 'Should error when space appears in multiple groups');
         end
@@ -367,7 +367,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             invalidConfig.core = "not a struct"; % Should be struct
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration(invalidConfig), ...
+                @() omkg.internal.util.SpaceConfiguration(invalidConfig), ...
                 'OMKG:SpaceConfiguration:SchemaError', ...
                 'Should error when group is not a struct');
         end
@@ -381,7 +381,7 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             invalidConfig.core.common = 123; % Should be cellstr, not numeric
 
             testCase.verifyError(...
-                @() omkg.util.SpaceConfiguration(invalidConfig), ...
+                @() omkg.internal.util.SpaceConfiguration(invalidConfig), ...
                 'OMKG:SpaceConfiguration:SchemaError', ...
                 'Should error when space list is not cellstr');
         end
@@ -394,8 +394,8 @@ classdef SpaceConfigurationTest < matlab.unittest.TestCase
             % This test is tagged as Integration since it depends on actual files
 
             try
-                config = omkg.util.SpaceConfiguration.loadDefault();
-                testCase.verifyClass(config, 'omkg.util.SpaceConfiguration', ...
+                config = omkg.internal.util.SpaceConfiguration.loadDefault();
+                testCase.verifyClass(config, 'omkg.internal.util.SpaceConfiguration', ...
                     'Should load default configuration');
                 testCase.verifyTrue(strlength(config.FilePath) > 0, ...
                     'Should have valid file path');

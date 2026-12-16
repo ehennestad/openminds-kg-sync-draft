@@ -53,8 +53,8 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
     end
 
     cache = omkg.internal.ControlledInstanceCache.instance();
-    requestedUUIDs = arrayfun(@omkg.util.getIdentifierUUID, identifiers);
-    requestedIRIs = omkg.constants.KgInstanceIRIPrefix + "/" + requestedUUIDs;
+    requestedUUIDs = arrayfun(@omkg.internal.util.getIdentifierUUID, identifiers);
+    requestedIRIs = omkg.internal.constants.KgInstanceIRIPrefix + "/" + requestedUUIDs;
 
     % The requested nodes. A request for one node errors when the KG does
     % not have it; that error is the caller's answer and is not caught. A

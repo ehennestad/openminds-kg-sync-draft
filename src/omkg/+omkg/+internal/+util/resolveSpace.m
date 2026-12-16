@@ -22,7 +22,7 @@ function space = resolveSpace(type, options)
 
     persistent spaceConfig
     if isempty(spaceConfig)
-        spaceConfig = omkg.util.SpaceConfiguration.loadDefault();
+        spaceConfig = omkg.internal.util.SpaceConfiguration.loadDefault();
     end
 
     space = spaceConfig.getSpace(type);

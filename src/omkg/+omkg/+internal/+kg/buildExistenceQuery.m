@@ -134,7 +134,7 @@ end
 function linkFilter = buildLinkFilter(linkedInstance)
 % buildLinkFilter - Query property matching a linked node by identifier; [] for a blank node
     identifier = string(linkedInstance.id);
-    if startsWith(identifier, omkg.constants.KgInstanceIRIPrefix + "/")
+    if startsWith(identifier, omkg.internal.constants.KgInstanceIRIPrefix + "/")
         filterPath = "@id";
     elseif startsWith(identifier, "http")
         filterPath = "http://schema.org/identifier";

@@ -11,7 +11,7 @@ classdef SpaceConfiguration < handle
 %   GroupDefault : containers.Map(group -> default)            % fallback
 %
 % Usage:
-%   cfg = omkg.util.SpaceConfiguration.loadDefault();
+%   cfg = omkg.internal.util.SpaceConfiguration.loadDefault();
 %
 %   % O(1) lookups across the whole config:
 %   cfg.getSpace("Affiliation")          % -> "common"
@@ -386,7 +386,7 @@ classdef SpaceConfiguration < handle
         function obj = loadDefault()
             filePath = fullfile(omkg.toolboxdir, ...
                 'omkg', 'resources', 'defaults', 'default_spaces.json');
-            obj = omkg.util.SpaceConfiguration.load(filePath);
+            obj = omkg.internal.util.SpaceConfiguration.load(filePath);
         end
 
         function obj = load(filePath)
@@ -397,16 +397,16 @@ classdef SpaceConfiguration < handle
                 error("OMKG:SpaceConfiguration:NotFound", "Config file not found: %s", filePath);
             end
             jsonText = fileread(filePath);
-            data = omkg.util.SpaceConfiguration.jsondecode(jsonText);
-            obj = omkg.util.SpaceConfiguration(data, filePath);
+            data = omkg.internal.util.SpaceConfiguration.jsondecode(jsonText);
+            obj = omkg.internal.util.SpaceConfiguration(data, filePath);
         end
 
         function obj = fromJSONText(jsonText)
             arguments
                 jsonText (1,1) string
             end
-            data = omkg.util.SpaceConfiguration.jsondecode(jsonText);
-            obj = omkg.util.SpaceConfiguration(data);
+            data = omkg.internal.util.SpaceConfiguration.jsondecode(jsonText);
+            obj = omkg.internal.util.SpaceConfiguration(data);
         end
     end
 

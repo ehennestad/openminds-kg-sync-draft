@@ -71,7 +71,7 @@ function [linkIRIs, libraryLinkIRIs] = listNodeLinks(node, libraryTypeNames)
             end
             if isfield(item, 'at_id') && ~isfield(item, 'at_type')
                 iri = string(item.at_id);
-                if startsWith(iri, omkg.constants.KgInstanceIRIPrefix + "/")
+                if startsWith(iri, omkg.internal.constants.KgInstanceIRIPrefix + "/")
                     linkIRIs(end+1) = iri; %#ok<AGROW>
                     if acceptsLibraryType
                         libraryLinkIRIs(end+1) = iri; %#ok<AGROW>

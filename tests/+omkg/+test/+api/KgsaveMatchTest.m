@@ -67,7 +67,7 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.InstanceClient.getCallCount('createNewInstanceWithId'), 0)
             updateCall = testCase.InstanceClient.getLastCallFor('updateInstance');
             testCase.verifyEqual(string(updateCall.args{1}), ...
-                omkg.util.getIdentifierUUID(testCase.ExistingPersonIri))
+                omkg.internal.util.getIdentifierUUID(testCase.ExistingPersonIri))
         end
 
         function testSeveralMatchesRaiseError(testCase)
