@@ -52,6 +52,29 @@ classdef KgpullTest < matlab.unittest.TestCase
 
     methods (Test)
 
+        function testRequestedOrderIsKeptAcrossTypes(testCase)
+            % The nodes are read grouped by type; the requested instances
+            % are still returned in the order they were asked for.
+            identifiers = "d1b2c3d4-0000-4000-8000-00000000000" + ["1", "2", "3"];
+            types = ["Person", "Organization", "Person"];
+            nameProperties = ["givenName", "fullName", "givenName"];
+            nodes = cell(1, 3);
+            for i = 1:3
+                nodes{i} = struct('x_id', omkg.internal.constants.KgInstanceIRIPrefix + "/" + identifiers(i), ...
+                    'x_type', {{char("https://openminds.om-i.org/types/" + types(i))}});
+                nodes{i}.("https___openminds_om_i_org_props_" + nameProperties(i)) = 'Name';
+            end
+            testCase.MockClient.setBulkResponse(nodes);
+
+            result = kgpull(identifiers, 'Client', testCase.MockClient);
+
+            testCase.verifyEqual(cellfun(@class, result, 'UniformOutput', false), ...
+                {'openminds.core.actors.Person', 'openminds.core.actors.Organization', ...
+                'openminds.core.actors.Person'})
+            testCase.verifyEqual(cellfun(@(instance) string(instance.id), result), ...
+                omkg.internal.constants.KgInstanceIRIPrefix + "/" + identifiers)
+        end
+
         function testBasicPull(testCase)
             % Test basic metadata retrieval with valid identifier
 
@@ -185,9 +208,11 @@ classdef KgpullTest < matlab.unittest.TestCase
             mockNode.givenName = "John";
             mockNode.familyName = "Doe";
 
-            % Add some linked references
+            % An embedded affiliation that links to an organization
             mockNode.affiliation = struct();
-            mockNode.affiliation.x_id = "https://kg.ebrains.eu/api/instances/660e8400-e29b-41d4-a716-446655440001";
+            mockNode.affiliation.x_type = "https://openminds.ebrains.eu/core/Affiliation";
+            mockNode.affiliation.memberOf = struct();
+            mockNode.affiliation.memberOf.x_id = "https://kg.ebrains.eu/api/instances/660e8400-e29b-41d4-a716-446655440001";
         end
 
         function mockNodes = createMockLinkedNodes()

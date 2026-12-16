@@ -141,7 +141,7 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 | --- | --- | --- |
 | Load the recording | 2,102 nodes | 2.0 s |
 | `kglist`, one page per type | 2,099 of 2,102 nodes read | 75.1 s (about 36 ms per node) |
-| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 184 s (about 88 ms per node) |
+| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 70.3 s (about 33 ms per node) |
 
 Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` and fails on any other unread node, and on a listed node that starts to be read.
 
@@ -152,7 +152,7 @@ Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` a
 
 Values that were read with a change are reported, not lost: in the one-call `kgpull`, 133 values in 81 nodes were changed or dropped to fit v4.0, 70 nodes carry properties v4.0 does not have, 15 nodes link to openMINDS library instances the library lacks (brain atlas versions such as `AAL1_SPM2-vbeta1`), and 3 PipetteUsage nodes link through `hasPart` to a type the property does not accept; those links stay references.
 
-Profiling `kglist` (120 nodes, 6 types, before the openMINDS link-wiring changes) put about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). Why one `kgpull` of every node costs more than twice as much per node as `kglist` page by page is not yet profiled. A v0.x baseline on the same recording was not run.
+Profiling `kglist` (120 nodes, 6 types, before the openMINDS link-wiring changes) put about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). Reading the same nodes in one call took 195 s in download order and 100 s sorted by type: every function made the same number of calls, and each took about twice as long when the classes of successive instances alternate. `omkg.internal.kg.pullGraph` therefore reads the nodes sorted by type. A v0.x baseline on the same recording was not run.
 
 ## fairgraph parity
 
@@ -186,7 +186,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 
 ## Open questions
 
-1. **Speed.** 36 ms per node in `kglist`, mostly in openMINDS_MATLAB instance construction; 88 ms per node in one `kgpull` of 2,102 nodes. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
+1. **Speed.** About 33 to 36 ms per node in `kgpull` and `kglist`, mostly in openMINDS_MATLAB instance construction. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
 2. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
 3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
 4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
