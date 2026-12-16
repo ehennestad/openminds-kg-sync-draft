@@ -136,13 +136,15 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 
 ## Replay and benchmark
 
-`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main` at 2cea89e7, model v4.0, MATLAB R2026a, on a laptop:
+`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main` at 695a7a27, model v4.0, MATLAB R2026a, on a laptop, in a MATLAB session other work also used:
 
 | Read | Result | Time |
 | --- | --- | --- |
 | Load the recording | 2,102 nodes | 2.0 s |
-| `kglist`, one page per type | 2,099 of 2,102 nodes read | 75.1 s (about 36 ms per node) |
-| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 70.3 s (about 33 ms per node) |
+| `kglist`, one page per type | 2,099 of 2,102 nodes read | 71.5 s (about 34 ms per node) |
+| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 81.3 s (about 39 ms per node) |
+
+Repeated runs of the one-call `kgpull` in the same session took between 81 s and 117 s, so differences below about 30 % are not resolved by these numbers.
 
 Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` and fails on any other unread node, and on a listed node that starts to be read.
 
@@ -153,7 +155,7 @@ Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` a
 
 Values that were read with a change are reported, not lost: in the one-call `kgpull`, 133 values in 81 nodes were changed or dropped to fit v4.0, 70 nodes carry properties v4.0 does not have, 15 nodes link to openMINDS library instances the library lacks (brain atlas versions such as `AAL1_SPM2-vbeta1`), and 3 PipetteUsage nodes link through `hasPart` to a type the property does not accept; those links stay references.
 
-Profiling `kglist` (120 nodes, 6 types, before the openMINDS link-wiring changes) put about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). Reading the same nodes in one call took 195 s in download order and 100 s sorted by type: every function made the same number of calls, and each took about twice as long when the classes of successive instances alternate. `omkg.internal.kg.pullGraph` therefore reads the nodes sorted by type. A v0.x baseline on the same recording was not run.
+Profiling `kglist` (120 nodes, 6 types, before the openMINDS link-wiring changes) put about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). Reading the same nodes in one call took 195 s in download order and 100 s sorted by type: every function made the same number of calls, and each took about twice as long when the classes of successive instances alternate. `openminds.base.Deserializer` therefore builds the nodes of a document grouped by type and returns them in document order. Sorting the nodes by type in `omkg.internal.kg.pullGraph` as well gave 84.2 s against 81.3 s without, so kg-sync leaves the order to the deserializer. A v0.x baseline on the same recording was not run.
 
 ## fairgraph parity
 
