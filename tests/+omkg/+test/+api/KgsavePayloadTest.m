@@ -197,6 +197,19 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "givenName")), "Janet")
         end
 
+        function testNewInstanceKeepsTheUuidOfItsBlankNodeIdentifier(testCase)
+            % The KG UUID of a new instance is the UUID of its blank node
+            % identifier, so a repeated create asks for the same UUID.
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            blankUuid = extractAfter(string(person.id), "_:");
+
+            id = kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+
+            createCall = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyEqual(string(createCall.args{1}), blankUuid)
+            testCase.verifyEqual(id, omkg.internal.constants.KgInstanceIRIPrefix + "/" + blankUuid)
+        end
+
         function testSharedLinkIsWrittenOnce(testCase)
             organization = openminds.core.actors.Organization('fullName', "Test University");
             people = [ ...

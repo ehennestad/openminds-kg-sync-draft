@@ -444,7 +444,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
         function uuid = getUuidFromInstance(obj, instance)
             if obj.isBlankNodeIdentifier(instance.id)
-                uuid = extractAfter('_:', instance.id);
+                uuid = extractAfter(string(instance.id), "_:");
             else
                 error('Unsupported instance identifier.')
             end
