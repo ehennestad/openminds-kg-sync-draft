@@ -109,6 +109,40 @@ classdef KgsaveReplaceGuardTest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(saveError.message, testCase.OrganizationIri))
             testCase.verifyEqual(testCase.MockClient.getCallCount(), 0)
         end
+
+        function testEmbeddedLinkIsLeftOutOfAnUpdate(testCase)
+            % The KG document has a link where openMINDS expects an
+            % embedded Affiliation. It is read as a reference of class
+            % Affiliation, which holds nothing to write.
+            person = testCase.pullPerson(testCase.createPersonNodeWithAffiliationLink());
+            testCase.assertTrue(person.affiliation.isReference(), ...
+                'Expected the link to be read as an Affiliation reference')
+            person.givenName = "Janet";
+
+            testCase.verifyWarning(@() kgsave(person, Client=testCase.MockClient, ...
+                SaveMode=omkg.enum.SaveMode.Update, Verbose=false), ...
+                'OMKG:kgsave:EmbeddedValueIsLink');
+
+            call = testCase.MockClient.getLastCallFor('updateInstance');
+            payload = jsondecode(call.args{2});
+            testCase.verifyFalse(isfield(payload, testCase.PropertyPrefix + "affiliation"), ...
+                'An update must leave the property out, so that the KG keeps its value')
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "givenName")), "Janet")
+        end
+
+        function testReplaceIsRefusedForAnEmbeddedLink(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe", ...
+                'affiliation', openminds.core.actors.Affiliation( ...
+                    'id', testCase.OrganizationIri, 'IsReference', true));
+            person.id = testCase.PersonIri;
+
+            saveError = testCase.saveAndCatch(person, omkg.enum.SaveMode.Replace);
+
+            testCase.assertNotEmpty(saveError, 'Expected kgsave to refuse the Replace')
+            testCase.verifyEqual(saveError.identifier, 'OMKG:KGMetadataStore:ReplaceWouldDeleteValues')
+            testCase.verifyTrue(contains(saveError.message, "affiliation"))
+            testCase.verifyEqual(testCase.MockClient.getCallCount(), 0)
+        end
     end
 
     methods (Access = private)
@@ -137,6 +171,11 @@ classdef KgsaveReplaceGuardTest < matlab.unittest.TestCase
             kgNode.x_type = {'https://openminds.om-i.org/types/Person'};
             kgNode.(testCase.PropertyPrefix + "givenName") = 'Jane';
             kgNode.(testCase.PropertyPrefix + "familyName") = 'Doe';
+        end
+
+        function kgNode = createPersonNodeWithAffiliationLink(testCase)
+            kgNode = testCase.createPersonNode();
+            kgNode.(testCase.PropertyPrefix + "affiliation") = struct('x_id', testCase.OrganizationIri);
         end
 
         function kgNode = createLossyPersonNode(testCase)

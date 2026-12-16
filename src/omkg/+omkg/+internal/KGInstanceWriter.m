@@ -224,7 +224,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         %     every KG value it does not hold. The existence queries run
         %     here are not run again by the save that follows.
         %   - OMKG:KGMetadataStore:ReplaceWouldDeleteValues when a KG
-        %     instance was read with values left out.
+        %     instance was read with values left out, or holds a link
+        %     where openMINDS expects an embedded value. omkg.internal.KGSerializer
+        %     leaves such a property out of the payload, so a Replace
+        %     would delete the KG's value of it.
         %
         %   Each error names the instances concerned.
             arguments
@@ -268,7 +271,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     end
                 end
 
-                droppedPaths = log.lookup(string(identifier));
+                droppedPaths = [reshape(log.lookup(string(identifier)), 1, []), ...
+                    embeddedLinkProperties(instance)];
                 if ~isempty(droppedPaths)
                     problems(end+1) = sprintf('  %s "%s" (%s): %s', class(instance), ...
                         string(instance), identifier, strjoin(droppedPaths, ", ")); %#ok<AGROW>
@@ -489,4 +493,27 @@ function tf = isLibraryInstance(instance)
 %   a blank-node id is saved like any other linked node.
     tf = openminds.utility.isControlledInstance(instance) ...
         && omkg.internal.conversion.isOpenMindsInstanceIRI(string(instance.id));
+end
+
+function propertyNames = embeddedLinkProperties(instance)
+% embeddedLinkProperties - Embedded properties of an instance that hold a reference
+%
+%   A link written in the KG where openMINDS expects an embedded value is
+%   read as a reference of the embedded type. omkg.internal.KGSerializer
+%   leaves such a property out of the payload.
+    propertyNames = strings(1, 0);
+    for propertyName = reshape(string(fieldnames(instance.EMBEDDED_PROPERTIES)), 1, [])
+        value = instance.(propertyName);
+        if isempty(value)
+            continue
+        end
+        if openminds.utility.isMixedInstance(value)
+            children = value.Instances;
+        else
+            children = num2cell(value);
+        end
+        if any(cellfun(@(child) child.isReference(), children))
+            propertyNames(end+1) = propertyName; %#ok<AGROW>
+        end
+    end
 end
