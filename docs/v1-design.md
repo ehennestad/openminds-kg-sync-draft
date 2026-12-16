@@ -175,7 +175,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Read by id | `KGObject.from_id`, `from_uuid`, `from_uri` | `kgpull` | done |
 | Read several at once | per id | `kgpull(identifiers)`, one bulk request | done |
 | Follow links | `follow_links` | `NumLinksToResolve` | done |
-| Release status | `release_status` / `scope` per call | `Stage` per call (`kgpull` a preference order, draft first; `kglist`, `kgcount` and `kgquery` one stage, `"RELEASED"`) | done per call, no session-wide mode (see [Release status per call](#release-status-per-call)); `kglist` and `kgquery` have no counterpart of `"any"`, which merges both stages |
+| Release status | `release_status` / `scope` per call | `Stage` per call (`kgpull` a preference order, draft first; `kglist`, `kgcount` and `kgquery` one stage, `"RELEASED"`) | done per call, no session-wide mode (see [Release status per call](#release-status-per-call)); fairgraph's `"any"`, which merges both stages in one listing, is not in v1 (D8): `kglist` and `kgquery` read one stage per call |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
 | List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |
@@ -189,7 +189,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
 | Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
-| Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | partial (#11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
+| Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.releaseStatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
@@ -209,6 +209,8 @@ fairgraph has no session-wide stage either: each read takes `release_status`, de
 - **D4, read stage.** `kgpull` and the store read `["IN_PROGRESS", "RELEASED"]` by default, so a pull, edit and save starts from the latest edits. `kglist` and `kgquery` read one stage, `"RELEASED"`.
 - **D5, what Update sends.** Only the properties changed since the instance was read or last saved in this session; an instance with no change is not sent and is logged as `"unchanged"` (a row is kept so the log lists every instance the save reached). With no record, every set property is sent.
 - **D6, EBRAINS-MATLAB.** Unrelease, retries and listing across spaces are added to EBRAINS-MATLAB by pull requests that its maintainer merges. The kg-sync side waits for those merges.
+- **D7, curation namespace.** The functions that change an instance's release status or space are in `omkg.curation`; the top level holds the functions that read and write instances.
+- **D8, not in v1.** fairgraph's `"any"` stage and generated queries (#11) are not in v1. `kglist`, `kgcount` and `kgquery` take one `Stage` per call; `kgquery` runs a stored query or a query specification the user writes.
 
 ## Open questions
 
