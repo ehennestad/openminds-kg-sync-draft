@@ -38,7 +38,7 @@ v1 is reached when three things hold:
 | Function | Option | Default | Meaning |
 | --- | --- | --- | --- |
 | `kgpull` | `NumLinksToResolve` | `0` | Link levels to download; links beyond stay references. |
-| | `Stage` | `["RELEASED", "IN_PROGRESS"]` | Stages to look in, in order of preference. |
+| | `Stage` | `["IN_PROGRESS", "RELEASED"]` | Stages to look in, in order of preference: the draft, else the released version. A pull, edit and save then starts from the latest edits. Reading drafts needs read rights on their space; the KG answers an instance the user may not read with HTTP 403, and EBRAINS-MATLAB tries the next stage only on HTTP 404. |
 | | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
 | `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
@@ -166,7 +166,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Read by id | `KGObject.from_id`, `from_uuid`, `from_uri` | `kgpull` | done |
 | Read several at once | per id | `kgpull(identifiers)`, one bulk request | done |
 | Follow links | `follow_links` | `NumLinksToResolve` | done |
-| Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, `kglist` one stage) | partial: no session-wide read or curation mode (#52) |
+| Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, draft first; `kglist` and `kgquery` one stage, `"RELEASED"`) | partial: no session-wide read or curation mode (#52) |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
 | List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |

@@ -3,7 +3,7 @@ classdef PullOptions < omkg.internal.ConnectionOptions
 %
 %   NumLinksToResolve - How many levels of links to download. Default: 0
 %   Stage             - Stages to look in, in order of preference.
-%                       Default: ["RELEASED", "IN_PROGRESS"]
+%                       Default: ["IN_PROGRESS", "RELEASED"]
 %
 %   Server and Client are described in omkg.internal.ConnectionOptions.
 %
@@ -11,6 +11,6 @@ classdef PullOptions < omkg.internal.ConnectionOptions
 
     properties
         NumLinksToResolve (1,1) double {mustBeNonnegative, mustBeInteger} = 0
-        Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["RELEASED", "IN_PROGRESS"]
+        Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["IN_PROGRESS", "RELEASED"]
     end
 end

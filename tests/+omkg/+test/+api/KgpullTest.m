@@ -151,26 +151,27 @@ classdef KgpullTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(result, 'Should accept server option');
         end
 
-        function testStageDefaultsToReleasedThenInProgress(testCase)
-            % The published version is preferred, and an instance that is
-            % not released yet is still found as a draft.
+        function testStageDefaultsToInProgressThenReleased(testCase)
+            % The draft is preferred, so a pulled instance holds the edits
+            % made since its release; an instance without a draft is read
+            % in its released version.
 
             kgpull(testCase.TestIdentifier, 'Client', testCase.MockClient);
 
-            expected = [ebrains.kg.enum.KGStage.RELEASED, ebrains.kg.enum.KGStage.IN_PROGRESS];
+            expected = [ebrains.kg.enum.KGStage.IN_PROGRESS, ebrains.kg.enum.KGStage.RELEASED];
             call = testCase.MockClient.getLastCallFor('getInstance');
             testCase.verifyEqual(call.options.stage, expected, ...
-                'The instance should be looked up in RELEASED, then IN_PROGRESS, by default');
+                'The instance should be looked up in IN_PROGRESS, then RELEASED, by default');
         end
 
         function testStageOptionIsForwarded(testCase)
-            % The stage reaches the client as given, so a caller who edits a
-            % released instance can ask for its draft.
+            % The stage reaches the client as given, so a caller can read
+            % released versions only.
 
-            kgpull(testCase.TestIdentifier, 'Stage', "IN_PROGRESS", 'Client', testCase.MockClient);
+            kgpull(testCase.TestIdentifier, 'Stage', "RELEASED", 'Client', testCase.MockClient);
 
             call = testCase.MockClient.getLastCallFor('getInstance');
-            testCase.verifyEqual(call.options.stage, ebrains.kg.enum.KGStage.IN_PROGRESS, ...
+            testCase.verifyEqual(call.options.stage, ebrains.kg.enum.KGStage.RELEASED, ...
                 'The Stage option should be passed to getInstance unchanged');
         end
 
