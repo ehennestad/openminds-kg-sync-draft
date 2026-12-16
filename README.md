@@ -40,6 +40,11 @@ List one page of the people in a KG space:
 [persons, nextPage] = kglist("Person", Space="common", Size=20)
 ```
 
+List only the instances whose properties hold given values (text is compared ignoring case):
+```matlab
+does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"))
+```
+
 Download instances, and the instances they link to, one level deep:
 ```matlab
 dataset = kgpull(kgIdentifier, NumLinksToResolve=1)

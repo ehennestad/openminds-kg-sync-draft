@@ -3,7 +3,6 @@ classdef KglistTest < matlab.unittest.TestCase
 %
 % This test class covers:
 % - Basic functionality with different types
-% - Filter property validation and usage
 % - Pagination functionality
 % - Error handling for invalid inputs
 % - Edge cases (empty responses, single instances)
@@ -41,44 +40,6 @@ classdef KglistTest < matlab.unittest.TestCase
             % todo: finish this
         end
 
-        function testFilterPropertyValidation(testCase)
-            % Test that invalid filter properties are rejected
-            type = openminds.enum.Types.Person;
-
-            % This should throw an error for invalid property
-            testCase.verifyError(...
-                @() kglist(type, 'filterProperty', 'invalidProperty', 'filterValue', 'test'), ...
-                "OMKG:kglist:validator:InvalidPropertyName");
-        end
-
-        function testFilterPropertyWithoutValue(testCase)
-            % Test that providing filterProperty without filterValue throws error
-            type = openminds.enum.Types.Person;
-            validProperty = omkg.test.api.KglistTest.getValidPropertyForType(type);
-
-            testCase.verifyError(...
-                @() kglist(type, 'filterProperty', validProperty, 'Client', testCase.MockClient), ...
-                "OMKG:kglist:FilterIncomplete");
-        end
-
-        function testFilterPropertyWithValue(testCase)
-            % Test filtering with valid property and value
-            type = openminds.enum.Types.Person;
-            validProperty = omkg.test.api.KglistTest.getValidPropertyForType(type);
-
-            [instances, ~] = kglist(type, ...
-                'filterProperty', validProperty, ...
-                'filterValue', 'testValue', ...
-                'Client', testCase.MockClient);
-
-            testCase.verifyNotEmpty(instances, 'Should return filtered instances');
-
-            % Verify that the client was called with the correct filter
-            expectedProperty = sprintf("%s%s", openminds.constant.PropertyIRIPrefix, validProperty);
-            testCase.verifyTrue(testCase.MockClient.wasCalledWithOptionalParam('listInstances', 'filterProperty', expectedProperty));
-            testCase.verifyTrue(testCase.MockClient.wasCalledWithOptionalParam('listInstances', 'filterValue', 'testValue'));
-        end
-
         function testPaginationWithFromAndSize(testCase)
             % Test pagination functionality
             type = openminds.enum.Types.Person;
@@ -113,16 +74,12 @@ classdef KglistTest < matlab.unittest.TestCase
 
         function testNextPageKeepsRequestOptions(testCase)
             % The next page is requested with the same space, stage,
-            % filter, server and client as the first page
+            % server and client as the first page
             type = openminds.enum.Types.Person;
-            validProperty = omkg.test.api.KglistTest.getValidPropertyForType(type);
-            expectedProperty = sprintf("%s%s", openminds.constant.PropertyIRIPrefix, validProperty);
 
             [instances, pager] = kglist(type, ...
                 'space', 'some-space', ...
                 'stage', 'IN_PROGRESS', ...
-                'filterProperty', validProperty, ...
-                'filterValue', 'testValue', ...
                 'Server', ebrains.kg.enum.KGServer.PROD, ...
                 'from', uint64(10), ...
                 'size', uint64(5), ...
@@ -135,8 +92,6 @@ classdef KglistTest < matlab.unittest.TestCase
             testCase.assertNotEmpty(call, 'Pager should request the next page from the same client');
             testCase.verifyEqual(call.options.requiredParams.space, "some-space")
             testCase.verifyEqual(call.options.requiredParams.stage, ebrains.kg.enum.KGStage.IN_PROGRESS)
-            testCase.verifyEqual(call.options.optionalParams.filterProperty, expectedProperty)
-            testCase.verifyEqual(call.options.optionalParams.filterValue, "testValue")
             testCase.verifyEqual(call.options.optionalParams.from, uint64(10 + numel(instances)))
             testCase.verifyEqual(call.options.optionalParams.size, uint64(5))
             testCase.verifyEqual(call.options.serverOptions.Server, ebrains.kg.enum.KGServer.PROD)
@@ -335,17 +290,6 @@ classdef KglistTest < matlab.unittest.TestCase
                         'name', 'unknown', ...
                         'iri', sprintf('https://openminds.ebrains.eu/core/%s', type.ClassName), ...
                         'sampleFields', {{'name', sprintf('Test%s%d', type.ClassName, randi(100))}});
-            end
-        end
-
-        function validProperty = getValidPropertyForType(type)
-            % Get a valid property name for the given type
-            % This is a helper to avoid hardcoding property names
-            instanceProps = properties(feval(type.ClassName));
-            if ~isempty(instanceProps)
-                validProperty = string(instanceProps{1});
-            else
-                validProperty = "givenName"; % Fallback
             end
         end
     end
