@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgmove` moves them to another space; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgsavequery` stores a query that `kgquery` runs; `kgmove` moves them to another space; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -70,6 +70,11 @@ Run a query stored in the KG. Results in instance shape (with `@id`, `@type` and
 ```matlab
 [results, nextPage] = kgquery(queryIdentifier, Size=50)
 rows = kgquery(queryIdentifier, AsOpenMINDS=false)
+```
+
+Store a query specification in your private space, and run it by the identifier it returns:
+```matlab
+queryIdentifier = kgsavequery(fileread("myQuery.json"));
 ```
 
 Save instances. Linked instances are saved first; a new instance that matches an existing KG instance by its identifying values (for a person, given and family name) is saved to that instance instead of creating a copy:

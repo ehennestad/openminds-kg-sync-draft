@@ -26,6 +26,7 @@ v1 is reached when three things hold:
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgcount(type, Name=Value)` | Count the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
+| `kgsavequery(query, Name=Value)` | Store a query specification in the KG, as a new query or in place of a stored one, and return its KG IRI for `kgquery`. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched, payload). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `kgrelease(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
@@ -56,6 +57,9 @@ v1 is reached when three things hold:
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` returns the next page. |
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
+| | `Server`, `Client` | preference, new `QueriesClient` | |
+| `kgsavequery` | `Identifier` | `""` | A stored query to replace; `""` stores a new query under a new UUID. |
+| | `Space` | `"myspace"` for a new query; not sent with `Identifier` unless given | Space of a new query. The KG keeps a replaced query in its space and refuses another. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
 | | `SaveMode` | `Update` | `Update` sends the properties changed since the instance was read or last saved (all set properties when there is no record) and never clears a KG value; `Replace` sends the whole instance. |
@@ -186,7 +190,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
-| Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
+| Store queries | `KGClient.store_query`, `retrieve_query` | `kgsavequery(query, Identifier=, Space=)` returns the KG IRI; `kgquery` runs the stored query by it | done; a stored query is replaced by identifier, not looked up by its label as fairgraph does |
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | partial (#11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `kgrelease`, `kgreleasestatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgmove(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
