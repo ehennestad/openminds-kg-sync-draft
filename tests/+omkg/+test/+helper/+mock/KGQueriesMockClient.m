@@ -1,11 +1,11 @@
 classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 % KGQueriesMockClient - KG query API client that answers from set responses
 %
-%   runDynamicQuery records each query and returns the next response
-%   queued with addQueryResponse, or no results when the queue is empty.
-%   A response is the data array of a query result as the real client
-%   returns it: a struct array with one element per matching instance,
-%   each with the field x_id (the decoded "@id").
+%   runDynamicQuery and runQueryById record each query and return the next
+%   response queued with addQueryResponse, or no results when the queue is
+%   empty. A response is the data array of a query result as the real
+%   client returns it: a struct array or cell array with one element per
+%   result, each with the field x_id (the decoded "@id").
 %
 %   Example:
 %       client = omkg.test.helper.mock.KGQueriesMockClient();
@@ -18,6 +18,12 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 
         % The name-value arguments of each runDynamicQuery call, in order
         QueryOptions (1,:) cell = {}
+
+        % The identifiers given to runQueryById so far, in order
+        QueryIds (1,:) string = string.empty(1, 0)
+
+        % The name-value arguments of each runQueryById call, in order
+        QueryByIdOptions (1,:) cell = {}
     end
 
     properties (Access = private)
@@ -32,6 +38,18 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
         function result = runDynamicQuery(obj, jsonldPayload, varargin)
             obj.Queries(end+1) = string(jsonldPayload);
             obj.QueryOptions{end+1} = varargin;
+            result = obj.nextResponse();
+        end
+
+        function result = runQueryById(obj, queryId, varargin)
+            obj.QueryIds(end+1) = string(queryId);
+            obj.QueryByIdOptions{end+1} = varargin;
+            result = obj.nextResponse();
+        end
+    end
+
+    methods (Access = private)
+        function result = nextResponse(obj)
             if isempty(obj.Responses)
                 result = [];
             else

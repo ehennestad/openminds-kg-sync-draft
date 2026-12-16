@@ -24,6 +24,7 @@ v1 is reached when three things hold:
 | --- | --- |
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type. |
+| `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
@@ -44,6 +45,12 @@ v1 is reached when three things hold:
 | | `FilterProperty`, `FilterValue` | none | List only instances whose property holds the value. |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
 | | `Server`, `Client` | preference, new client | |
+| `kgquery` | `Parameters` | none | Values of the query's filter parameters, a struct. |
+| | `Stage` | `"RELEASED"` | One stage. |
+| | `Spaces` | every readable space | Restrict the results to these spaces. |
+| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` returns the next page. |
+| | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
+| | `Server`, `Client` | preference, new `QueriesClient` | |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
 | | `SaveMode` | `Update` | `Update` sends the set properties and never clears a KG value; `Replace` sends the whole instance. |
 | | `NewInstanceSaveMode` | `NewInstanceSaveMode` preference | `"match"` or `"create"`, see [Save path](#save-path). |
@@ -73,6 +80,7 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
 | `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
 | `OMKG:kglist:FilterIncomplete` | Only one of `FilterProperty` and `FilterValue` is given. |
+| `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
 | `OMKG:kgsave:SaveFailed` | Saving an instance failed; the KG or client error is `ME.cause{1}`. |
@@ -167,7 +175,8 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Send only changed values | `modified_data` in `save` | the whole set of set properties | missing (#9) |
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | none | missing (incoming links block) |
-| Stored queries | `KGClient.store_query`, `retrieve_query`, `KGQuery` | none (`QueriesClient` has the endpoints) | missing (`kgquery`) |
+| Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
+| Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
 | Generated queries | `generate_query` | existence queries only (`omkg.internal.kg.buildExistenceQuery`) | partial (#11) |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | none | missing (#12) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | JSON space table | missing (#19, #12) |
