@@ -7,9 +7,11 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %   ids = kgsave(openmindsInstance, kgOptions, options)
 %
 % Description:
-%   Save openMINDS metadata instances to the EBRAINS Knowledge Graph. This
-%   function handles both creating new instances and updating existing ones
-%   automatically based on whether the instance already has a KG identifier.
+%   Save openMINDS metadata instances to the EBRAINS Knowledge Graph. An
+%   instance that has a KG identifier updates that KG instance. An instance
+%   without one (a blank node identifier) is matched or created, as set by
+%   NewInstanceSaveMode. Linked instances are saved first, the same way,
+%   and every saved instance is given its KG identifier.
 %
 % Input Arguments:
 %   openmindsInstance - openMINDS schema instances to save
@@ -31,6 +33,23 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %                             properties are not sent, so Update never
 %                             clears a value in the KG.
 %                    Replace - completely replace existing data
+%         - NewInstanceSaveMode: What to do with an instance that has no
+%                    KG identifier (default: the NewInstanceSaveMode
+%                    preference, "match" unless changed).
+%                    "match"  - look for a KG instance of the same type
+%                               whose identifying properties hold the
+%                               same values, as fairgraph does, and save
+%                               to it with SaveMode. Create a new instance
+%                               if there is none. Several matches raise
+%                               OMKG:KGMetadataStore:AmbiguousMatch. The
+%                               identifying properties per type are those
+%                               of fairgraph's existence queries, listed in
+%                               resources/defaults/identifying_properties.json;
+%                               an instance whose type has none, or that
+%                               leaves one empty, is created.
+%                    "create" - always create a new KG instance.
+%         - QueryClient: KG query API client used by "match" (default: new
+%                    QueriesClient). Tests pass a mock client here.
 %
 % Output Arguments:
 %   ids - KG identifiers of saved instances
@@ -63,6 +82,9 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
         kgOptions.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
         options.SaveMode (1,1) omkg.enum.SaveMode = omkg.enum.SaveMode.Update
+        options.NewInstanceSaveMode (1,1) string ...
+            {mustBeMember(options.NewInstanceSaveMode, ["match", "create"])} = omkg.getpref("NewInstanceSaveMode")
+        options.QueryClient ebrains.kg.api.QueriesClient = ebrains.kg.api.QueriesClient()
         options.MetadataStore omkg.internal.KGMetadataStore
         options.Verbose (1,1) logical = true
     end
@@ -82,13 +104,16 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
         metadataStore = omkg.internal.KGMetadataStore( ...
             'Serializer', serializer, ...
             'InstanceClient', options.Client, ...
+            'QueryClient', options.QueryClient, ...
             'DefaultServer', kgOptions.Server, ...
             'DefaultSpace', kgOptions.Space, ...
             'SaveMode', options.SaveMode, ...
+            'NewInstanceSaveMode', options.NewInstanceSaveMode, ...
             'Verbose', options.Verbose);
     else
         metadataStore = options.MetadataStore;
         metadataStore.SaveMode = options.SaveMode;
+        metadataStore.NewInstanceSaveMode = options.NewInstanceSaveMode;
     end
 
     % Save instances and collect IDs

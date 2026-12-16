@@ -37,6 +37,11 @@ classdef KgsaveTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function setupTest(testCase)
+            % These tests cover creating and updating. Matching new
+            % instances against the KG is covered by KgsaveMatchTest.
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            omkg.setpref("NewInstanceSaveMode", "create");
+
             % Store original preferences to restore later
             try
                 testCase.OriginalPrefs.DefaultSpace = omkg.getpref("DefaultSpace");

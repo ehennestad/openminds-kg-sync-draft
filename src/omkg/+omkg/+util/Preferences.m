@@ -26,12 +26,25 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
 %                                       kept in. Empty
 %                                       (default) means the "omkg" folder
 %                                       under userpath.
+%       NewInstanceSaveMode (string)  : What kgsave does with an instance
+%                                       that has no KG identifier (a blank
+%                                       node identifier). "match" (default):
+%                                       look for a KG instance of the same
+%                                       type whose identifying properties
+%                                       hold the same values, as fairgraph
+%                                       does, and update it; create a new
+%                                       instance only if there is none.
+%                                       "create": always create a new
+%                                       instance. kgsave's option of the
+%                                       same name overrides it per call.
 
     properties (SetObservable)
         DefaultServer (1,1) ebrains.kg.enum.KGServer = "preprod"
         DefaultSpace (1,1) string = "myspace"
         KgOpenMINDSVersion (1,1) double {mustBeInteger, mustBePositive} = 4
         ControlledInstanceCacheFolder (1,1) string = ""
+        NewInstanceSaveMode (1,1) string ...
+            {mustBeMember(NewInstanceSaveMode, ["match", "create"])} = "match"
     end
 
     properties (Constant, Access = private)
