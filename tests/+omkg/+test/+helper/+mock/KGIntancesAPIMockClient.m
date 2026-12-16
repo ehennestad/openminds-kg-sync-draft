@@ -226,10 +226,10 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             result = obj.CreateResponse;
             if isempty(result)
-                % Generate a default response with the provided ID
+                % The KG answers with the full KG IRI of the new instance
                 result = struct();
                 result.data = struct();
-                result.data.x_id = identifier;
+                result.data.x_id = omkg.internal.constants.KgInstanceIRIPrefix + "/" + identifier;
             end
         end
 
