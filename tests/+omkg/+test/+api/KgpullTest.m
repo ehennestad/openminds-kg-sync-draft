@@ -208,9 +208,11 @@ classdef KgpullTest < matlab.unittest.TestCase
             mockNode.givenName = "John";
             mockNode.familyName = "Doe";
 
-            % Add some linked references
+            % An embedded affiliation that links to an organization
             mockNode.affiliation = struct();
-            mockNode.affiliation.x_id = "https://kg.ebrains.eu/api/instances/660e8400-e29b-41d4-a716-446655440001";
+            mockNode.affiliation.x_type = "https://openminds.ebrains.eu/core/Affiliation";
+            mockNode.affiliation.memberOf = struct();
+            mockNode.affiliation.memberOf.x_id = "https://kg.ebrains.eu/api/instances/660e8400-e29b-41d4-a716-446655440001";
         end
 
         function mockNodes = createMockLinkedNodes()
