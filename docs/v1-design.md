@@ -22,7 +22,7 @@ v1 is reached when three things hold:
 
 | Function | Purpose |
 | --- | --- |
-| `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
+| `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). The second output is a table of the KG instances that link to each requested instance. |
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched). |
@@ -174,7 +174,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read and onto a matched instance | done |
 | Send only changed values | `modified_data` in `save` | the whole set of set properties | missing (#9) |
 | Delete | `delete` | `kgdelete` | done |
-| Reverse (incoming) links | reverse properties, `with_reverse_properties` | none | missing (incoming links block) |
+| Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
 | Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
 | Generated queries | `generate_query` | existence queries only (`omkg.internal.kg.buildExistenceQuery`) | partial (#11) |

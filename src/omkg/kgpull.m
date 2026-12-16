@@ -1,10 +1,11 @@
-function instances = kgpull(identifiers, options)
+function [instances, incomingLinks] = kgpull(identifiers, options)
 % KGPULL Download openMINDS instances from the EBRAINS Knowledge Graph
 %
 % Syntax:
 %   instance = kgpull(identifier)
 %   instances = kgpull(identifiers)
 %   instances = kgpull(___, Name, Value)
+%   [instances, incomingLinks] = kgpull(___)
 %
 % Description:
 %   Downloads the instances with the given Knowledge Graph identifiers and
@@ -53,6 +54,15 @@ function instances = kgpull(identifiers, options)
 %   instances - The downloaded instances, in the order of identifiers
 %       Type: openminds.Node array, or a cell array when the instances are
 %       of different types. An instance that could not be read is left out.
+%   incomingLinks - The links to the requested instances from other KG
+%       instances, which the instances themselves do not hold
+%       Type: table with one row per link and the columns Target (KG IRI
+%       of the requested instance), Property (the openMINDS property of
+%       the linking instance, such as "studiedSpecimen"), SourceType
+%       (openMINDS type name of the linking instance), Source (its KG IRI)
+%       and Space (its KG space). Asked for only when this output is
+%       requested. The KG lists up to 1000 links per property and linking
+%       type; a warning names any group with more.
 %
 % Errors:
 %   OMKG:kgpull:NothingRead - none of the requested instances could be read.
@@ -60,6 +70,10 @@ function instances = kgpull(identifiers, options)
 %   NotFound error.
 %
 % Examples:
+%   % Find the dataset versions that study a subject
+%   [subject, links] = kgpull("12345678-1234-5678-9012-123456789012");
+%   links(links.Property == "studiedSpecimen", :)
+%
 %   % Download one instance, leaving its links as references
 %   person = kgpull("12345678-1234-5678-9012-123456789012");
 %
@@ -79,10 +93,23 @@ function instances = kgpull(identifiers, options)
     omkg.internal.checkEnvironment()
 
     options = omkg.internal.resolveOptions("omkg.internal.PullOptions", options);
-    [~, instances] = omkg.internal.kg.pullGraph(identifiers, options);
+    incomingLinksPageSize = 0;
+    if nargout > 1
+        incomingLinksPageSize = IncomingLinksPageSize;
+    end
+    [~, instances, incomingLinks] = omkg.internal.kg.pullGraph( ...
+        identifiers, options, incomingLinksPageSize);
 
     classNames = cellfun(@class, instances, 'UniformOutput', false);
     if isscalar(unique(classNames))
         instances = [instances{:}];
     end
+end
+
+function pageSize = IncomingLinksPageSize()
+% IncomingLinksPageSize - Incoming links asked for per property and linking type
+%
+%   The KG lists 10 by default. A group with more than this many is
+%   reported in a warning by omkg.internal.kg.readIncomingLinks.
+    pageSize = 1000;
 end

@@ -50,6 +50,12 @@ Download instances, and the instances they link to, one level deep:
 dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
 ```
 
+List the KG instances that link to an instance, such as the dataset versions that study a subject:
+```matlab
+[subject, links] = kgpull(subjectIdentifier);
+links(links.Property == "studiedSpecimen", :)
+```
+
 Run a query stored in the KG. Results in instance shape (with `@id`, `@type` and openMINDS property IRIs) are read as openMINDS instances; `AsOpenMINDS=false` returns any other result as the KG sends it:
 ```matlab
 [results, nextPage] = kgquery(queryIdentifier, Size=50)
