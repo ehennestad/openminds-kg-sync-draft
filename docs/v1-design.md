@@ -73,6 +73,7 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:kgsave:SaveFailed` | Saving an instance failed; the KG or client error is `ME.cause{1}`. |
 | `OMKG:KGMetadataStore:AmbiguousMatch` | `"match"` found several KG instances with the same identifying values (as the cause of `SaveFailed`). |
 | `OMKG:KGMetadataStore:ReplaceWouldDeleteValues` | `SaveMode` `Replace` would delete KG values that were left out when the instance was read. Raised before anything is written. |
+| `OMKG:KGMetadataStore:ReplaceOnMatchedInstance` | `SaveMode` `Replace` would overwrite a KG instance that a local instance without a KG identifier matches. Raised before anything is written. |
 
 Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value changed or dropped to fit openMINDS. openMINDS_MATLAB's `openMINDS:Deserializer:UnreadableNodes` lists nodes that could not be read.
 
@@ -97,7 +98,9 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
    - `"match"`: one existence query (`QueriesClient.runDynamicQuery`, stage `IN_PROGRESS`) for a KG instance of the same type whose identifying properties hold the same values. The identifying properties per type are fairgraph's `existence_query_properties` for openMINDS v4, in `src/omkg/resources/defaults/identifying_properties.json` (written by `tools/scripts/generate_identifying_properties.py`, which records the fairgraph commit). One match is saved to with `SaveMode`; none is created; several raise `AmbiguousMatch`. An instance whose query cannot be built (no identifying properties for its type, an empty identifying value) is created. Within one `kgsave` call, a second instance with the same identifying values is matched to the one just created, since the KG's query endpoint does not list a new instance at once.
    - `"create"`: always create.
    A created instance keeps the UUID of its blank node identifier as KG UUID.
-5. With `SaveMode` `Replace`, `KGMetadataStore.assertReplaceKeepsValues` first walks every instance the call would write and refuses, before any write, if `DroppedValueLog` lists values that the read of one of them left out.
+5. With `SaveMode` `Replace`, `KGMetadataStore.assertReplaceKeepsValues` first walks every instance the call would write and refuses, before any write, when one of them would delete KG values:
+   - an instance without a KG identifier matches a KG instance (`OMKG:KGMetadataStore:ReplaceOnMatchedInstance`). The local instance was never read from the KG, so replacing would clear every KG value it does not hold. To replace, pull the KG instance and edit it; to add values, save with `Update`. The existence queries run by this check are not run again by the save.
+   - `DroppedValueLog` lists values that the read of one of them left out (`OMKG:KGMetadataStore:ReplaceWouldDeleteValues`).
 
 Instances are saved in array order and nothing is rolled back: after an error, the instances before the failed one stay saved.
 
@@ -110,7 +113,7 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 | `kgsave(..., space=)` | `Space` |
 | `kgsave(..., MetadataStore=store)` | removed; every setting is a `kgsave` option |
 | new instances always created | `NewInstanceSaveMode`, default `"match"`; pass `"create"` for the old behaviour |
-| `SaveMode="Replace"` always allowed | refused when the read left values out |
+| `SaveMode="Replace"` always allowed | refused when the read left values out, and onto a KG instance found by `"match"` |
 | `omkg.util.*`, `omkg.validator.*`, `omkg.constants` | `omkg.internal.util.*`, `omkg.internal.validator.*`, `omkg.internal.constants` (internal) |
 | `omkg.sync.downloadMetadata` | removed; use `kgpull` |
 | preference `ControlledInstanceIdentity` | removed; links to library instances are always read from the library |
@@ -155,7 +158,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Look up by name | `by_name` | none | missing |
 | Existence check before create | `exists`, `existence_query_properties`, `existence_match` | `NewInstanceSaveMode="match"`, same properties, equals only | done; no cache across calls, no `"contains"` |
 | Create and update | `save` | `kgsave` | done |
-| Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read | done |
+| Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read and onto a matched instance | done |
 | Send only changed values | `modified_data` in `save` | the whole set of set properties | missing (#9) |
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | none | missing (incoming links block) |
@@ -174,4 +177,3 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
 4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
 5. **`DroppedValueLog` is per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked.
-6. **`Replace` on a matched instance.** With `"match"`, a local instance never read from the KG can be saved with `Replace` onto a KG instance and clear its values. Whether to refuse `Replace` for matched instances is open.

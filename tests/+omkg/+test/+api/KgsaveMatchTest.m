@@ -90,6 +90,59 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.InstanceClient.getCallCount('createNewInstanceWithId'), 0)
         end
 
+        function testReplaceOnMatchIsRefused(testCase)
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ExistingPersonIri));
+            person = testCase.createPerson();
+
+            testCase.verifyError(@() kgsave(person, Client=testCase.InstanceClient, ...
+                QueryClient=testCase.QueryClient, NewInstanceSaveMode="match", ...
+                SaveMode="Replace", Verbose=false), ...
+                'OMKG:KGMetadataStore:ReplaceOnMatchedInstance')
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount('replaceInstance'), 0)
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount('createNewInstanceWithId'), 0)
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount('updateInstance'), 0)
+        end
+
+        function testReplaceOnMatchOfLinkedInstanceWritesNothing(testCase)
+            % The linked contact information is matched; the person is
+            % not. Nothing is written, not even the person, which the
+            % save would otherwise create.
+            contact = openminds.core.actors.ContactInformation('email', "jane@example.org");
+            person = testCase.createPerson();
+            person.contactInformation = contact;
+            existingContactIri = "https://kg.ebrains.eu/api/instances/b1b2c3d4-0000-4000-8000-000000000004";
+            % The walk reaches the person first, then the contact.
+            testCase.QueryClient.addQueryResponse([]);
+            testCase.QueryClient.addQueryResponse(struct('x_id', existingContactIri));
+
+            testCase.verifyError(@() kgsave(person, Client=testCase.InstanceClient, ...
+                QueryClient=testCase.QueryClient, NewInstanceSaveMode="match", ...
+                SaveMode="Replace", Verbose=false), ...
+                'OMKG:KGMetadataStore:ReplaceOnMatchedInstance')
+            testCase.verifyEmpty(testCase.InstanceClient.Calls)
+        end
+
+        function testReplaceWithoutMatchCreatesWithOneQuery(testCase)
+            person = testCase.createPerson();
+
+            kgsave(person, Client=testCase.InstanceClient, QueryClient=testCase.QueryClient, ...
+                NewInstanceSaveMode="match", SaveMode="Replace", Verbose=false);
+
+            testCase.verifyNumElements(testCase.QueryClient.Queries, 1, ...
+                'The query run by the Replace check must not run again in the save')
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount('createNewInstanceWithId'), 1)
+        end
+
+        function testUpdateOnMatchIsAllowed(testCase)
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ExistingPersonIri));
+            person = testCase.createPerson();
+
+            kgsave(person, Client=testCase.InstanceClient, QueryClient=testCase.QueryClient, ...
+                NewInstanceSaveMode="match", SaveMode="Update", Verbose=false);
+
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount('updateInstance'), 1)
+        end
+
         function testCreateModeDoesNotQuery(testCase)
             person = testCase.createPerson();
 
