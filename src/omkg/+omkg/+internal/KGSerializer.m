@@ -1,5 +1,12 @@
 classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
 % KGSerializer - Serializer that creates json-ld for the Knowledge Graph
+%
+%   An embedded property that holds a reference is left out of the
+%   payload, with the warning OMKG:kgsave:EmbeddedValueIsLink. Such a
+%   value is read from a KG document that has a link where openMINDS
+%   expects an embedded value: openMINDS_MATLAB reads the link as a
+%   reference of the embedded type, which holds nothing to write. Left
+%   out, the property keeps its KG value when an instance is updated.
 
 % Todo:
 %
@@ -33,6 +40,37 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
     end
 
     methods (Access = protected)
+        function values = doForEmbeddedEdge(obj, parentNode, propertyName, children)
+        % doForEmbeddedEdge - No values for an embedded property that holds a reference
+        %
+        %   The traversal passes only properties that hold a value, so no
+        %   values tells setPropertyValue to leave the property out.
+            if any(cellfun(@(child) child.isReference(), children))
+                warning('OMKG:kgsave:EmbeddedValueIsLink', ...
+                    ['The property "%s" of %s "%s" holds a link where openMINDS ', ...
+                    'expects an embedded value, so it is not saved. A KG instance ', ...
+                    'that is updated keeps its value of "%s"; a new instance is ', ...
+                    'created without it.'], ...
+                    propertyName, class(parentNode), string(parentNode), propertyName)
+                values = {};
+            else
+                values = doForEmbeddedEdge@openminds.internal.serializer.JsonLdSerializer( ...
+                    obj, parentNode, propertyName, children);
+            end
+        end
+
+        function result = setPropertyValue(obj, result, node, propertyName, values)
+        % setPropertyValue - Leave out a property that doForEmbeddedEdge gave no values
+            if isempty(values)
+                if isfield(result, propertyName)
+                    result = rmfield(result, propertyName);
+                end
+            else
+                result = setPropertyValue@openminds.internal.serializer.JsonLdSerializer( ...
+                    obj, result, node, propertyName, values);
+            end
+        end
+
         function allStructs = postProcessDocuments(obj, allStructs)
             arguments
                 obj (1,1) openminds.internal.serializer.JsonLdSerializer
