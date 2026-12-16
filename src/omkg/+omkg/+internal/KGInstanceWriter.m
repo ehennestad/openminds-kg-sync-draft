@@ -44,8 +44,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % replace), Matched (true when NewInstanceSaveMode "match"
         % found the KG instance it was written to) and Payload (the JSON-LD
         % document sent). In a dry run the rows describe the writes that
-        % would be made; the Identifier of a create is the KG IRI the new
-        % instance would get.
+        % would be made; the Identifier of a create is the KG IRI that a
+        % new instance with a blank node identifier would get.
         Log table
     end
 
