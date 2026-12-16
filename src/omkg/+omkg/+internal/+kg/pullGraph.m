@@ -41,13 +41,7 @@ function [graph, requested, incomingLinks] = pullGraph(identifiers, options, inc
         NumLinksToResolve=options.NumLinksToResolve, Stage=options.Stage, ...
         IncomingLinksPageSize=incomingLinksPageSize, ...
         Server=options.Server, Client=options.Client);
-    % MATLAB builds instances of one class in a row about twice as fast as
-    % instances whose classes alternate: on a recording of 2,102 KG nodes
-    % of 169 types, every function of the read made the same calls and
-    % took about twice as long in download order as sorted by type. The
-    % requested instances are found by identifier below, so the order the
-    % nodes are read in does not reach the caller.
-    graph = omkg.internal.KGDeserializer().deserialize(sortByType(kgNodes));
+    graph = omkg.internal.KGDeserializer().deserialize(kgNodes);
     graph = reshape(graph, 1, []);
 
     % The requested instances, in the order the KG returned them, which is
@@ -65,19 +59,4 @@ function [graph, requested, incomingLinks] = pullGraph(identifiers, options, inc
     end
 
     requested = reshape(graph(position(isRead)), 1, []);
-end
-
-function kgNodes = sortByType(kgNodes)
-% sortByType - Order KG nodes by their first type IRI, keeping the order within a type
-    typeNames = strings(size(kgNodes));
-    for i = 1:numel(kgNodes)
-        % A node without a type is reported as unreadable by the
-        % deserializer, wherever it is placed.
-        if isfield(kgNodes{i}, 'at_type') && ~isempty(kgNodes{i}.at_type)
-            nodeTypes = string(kgNodes{i}.at_type);
-            typeNames(i) = nodeTypes(1);
-        end
-    end
-    [~, order] = sort(typeNames);
-    kgNodes = kgNodes(order);
 end

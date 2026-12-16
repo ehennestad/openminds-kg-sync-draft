@@ -53,8 +53,8 @@ classdef KgpullTest < matlab.unittest.TestCase
     methods (Test)
 
         function testRequestedOrderIsKeptAcrossTypes(testCase)
-            % The nodes are read grouped by type; the requested instances
-            % are still returned in the order they were asked for.
+            % The requested instances are returned in the order they were
+            % asked for, also when their types alternate.
             identifiers = "d1b2c3d4-0000-4000-8000-00000000000" + ["1", "2", "3"];
             types = ["Person", "Organization", "Person"];
             nameProperties = ["givenName", "fullName", "givenName"];
