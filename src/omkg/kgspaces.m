@@ -19,7 +19,7 @@ function spaces = kgspaces(options)
 % Output Arguments:
 %   spaces - One row per space, in the order the KG lists them
 %       Type: table with variables
-%         Name - Space name, as kgsave, kglist and kgmove take it
+%         Name - Space name, as kgsave, kglist and omkg.curation.move take it
 %             (string)
 %         Permissions - The user's permissions in the space, such as
 %             "READ", "CREATE" or "RELEASE" (cell array of string arrays)
@@ -29,7 +29,7 @@ function spaces = kgspaces(options)
 %   canCreate = cellfun(@(p) any(p == "CREATE"), spaces.Permissions);
 %   spaces.Name(canCreate)
 %
-% See also: kgmove, kglist, kgsave
+% See also: omkg.curation.move, kglist, kgsave
 
     arguments
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
