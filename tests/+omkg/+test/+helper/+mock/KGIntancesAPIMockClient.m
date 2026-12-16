@@ -6,6 +6,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
+% - releaseInstance, getReleaseStatus (for kgrelease, kgreleasestatus)
 % - getInstancesBulk (for kgpull link resolution)
 %
 % Testing Methods:
@@ -31,6 +32,10 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         UpdateResponse = []
         ReplaceResponse = []
         DeleteResponse = []
+
+        % Release status returned by getReleaseStatus, one per call in
+        % order; the last one repeats
+        ReleaseStatusResponses = "RELEASED"
 
         % Error simulation
         ErrorToThrow = []
@@ -281,6 +286,33 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             obj.simulateDelay();
 
             result = obj.DeleteResponse;
+        end
+
+        function result = releaseInstance(obj, identifier, optionalParams, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                optionalParams.revision string
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('releaseInstance', {identifier}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.checkForError('releaseInstance');
+            result = [];
+        end
+
+        function result = getReleaseStatus(obj, identifier, requiredParams, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                requiredParams.releaseTreeScope ebrains.kg.enum.ReleaseTreeScope = "TOP_INSTANCE_ONLY"
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('getReleaseStatus', {identifier}, struct('requiredParams', requiredParams, 'serverOptions', serverOptions));
+            obj.checkForError('getReleaseStatus');
+            callIndex = obj.getCallCount('getReleaseStatus');
+            result = char(obj.ReleaseStatusResponses(min(callIndex, end)));
         end
 
         function result = getInstancesBulk(obj, identifiers, stage, optionalParams, serverOptions)
