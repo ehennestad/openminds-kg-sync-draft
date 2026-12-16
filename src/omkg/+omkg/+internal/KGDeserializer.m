@@ -34,6 +34,12 @@ classdef KGDeserializer < openminds.base.Deserializer
 %   the read, in the warning OMKG:KGDeserializer:ChangedValues. The
 %   changes are also kept in the Changes property.
 %
+%   For each KG node read, the paths of the properties whose values the
+%   instance will not hold are written to omkg.internal.DroppedValueLog:
+%   the values dropped above, empty text, and properties the type does
+%   not have. kgsave reads the log to refuse a SaveMode Replace that
+%   would delete them from the KG.
+%
 %   Lists that break a rule of the schema (too few items, duplicates) are
 %   kept as they are: the read runs in openMINDS_MATLAB's reading scope,
 %   which records such values in the node's SchemaViolations property
@@ -61,6 +67,11 @@ classdef KGDeserializer < openminds.base.Deserializer
         LegacyPropertyNames struct
 
         ControlledInstanceCache omkg.internal.ControlledInstanceCache
+
+        % Paths of the values left out in the last read, as a struct
+        % array with the fields Identifier (@id of the KG node) and
+        % Property (path of the property in that node)
+        DroppedValues = struct('Identifier', {}, 'Property', {})
     end
 
     properties (Constant, Access = private)
@@ -94,6 +105,7 @@ classdef KGDeserializer < openminds.base.Deserializer
     methods (Access = protected)
         function rawStructs = parseToStructs(obj, kgNodes)
             obj.Changes = obj.Changes([]);
+            obj.DroppedValues = obj.DroppedValues([]);
 
             kgNodes = omkg.internal.kg.simplifyNode(kgNodes);
             if ~iscell(kgNodes)
@@ -107,6 +119,7 @@ classdef KGDeserializer < openminds.base.Deserializer
             rawStructs = rawStructs(~cellfun(@isempty, rawStructs));
 
             obj.reportChanges()
+            obj.logDroppedValues(kgNodes)
         end
     end
 
@@ -156,11 +169,16 @@ classdef KGDeserializer < openminds.base.Deserializer
                 path = pathPrefix + fieldName;
 
                 if omkg.internal.isEmptyValue(value)
+                    % Empty text is a value in the KG; null is not
+                    if ischar(value)
+                        obj.addDroppedValue(documentId, path)
+                    end
                     node = rmfield(node, fieldName);
                     continue
                 end
 
                 if ~ismember(propertyName, metaType.PropertyNames)
+                    obj.addDroppedValue(documentId, path)
                     continue % openMINDS drops and reports it
                 end
 
@@ -321,6 +339,36 @@ classdef KGDeserializer < openminds.base.Deserializer
                 'Identifier', string(documentId), ...
                 'Property', string(path), ...
                 'Change', string(change));
+
+            % A skipped KG node is not read at all. A skipped embedded
+            % node, or a dropped value, is missing from the node read.
+            if startsWith(change, ["dropped", "skipped"]) && path ~= ""
+                obj.addDroppedValue(documentId, path)
+            end
+        end
+
+        function addDroppedValue(obj, documentId, path)
+            obj.DroppedValues(end+1) = struct( ...
+                'Identifier', string(documentId), ...
+                'Property', strip(string(path), 'right', '.'));
+        end
+
+        function logDroppedValues(obj, kgNodes)
+        % logDroppedValues - Write the paths left out of each KG node to the log
+        %
+        %   Every node of the read gets an entry, empty when nothing was
+        %   left out, so a later read replaces what an earlier one logged.
+            log = omkg.internal.DroppedValueLog.instance();
+            % string() keeps the comparison defined when nothing was dropped
+            droppedIdentifiers = string([obj.DroppedValues.Identifier]);
+            droppedPaths = string([obj.DroppedValues.Property]);
+            for i = 1:numel(kgNodes)
+                identifier = nodeIdentifier(kgNodes{i});
+                if identifier == ""
+                    continue
+                end
+                log.record(identifier, reshape(droppedPaths(droppedIdentifiers == identifier), 1, []))
+            end
         end
 
         function reportChanges(obj)
