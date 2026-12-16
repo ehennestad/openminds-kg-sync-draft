@@ -6,7 +6,7 @@ classdef KgdeleteTest < matlab.unittest.TestCase
 
     properties
         UUID = "12345678-1234-5678-9012-123456789012"
-        KGPrefixedID = omkg.constants.KgInstanceIRIPrefix + "/" + "12345678-1234-5678-9012-123456789012";
+        KGPrefixedID = omkg.internal.constants.KgInstanceIRIPrefix + "/" + "12345678-1234-5678-9012-123456789012";
     end
 
     methods (TestClassSetup)
@@ -61,7 +61,7 @@ classdef KgdeleteTest < matlab.unittest.TestCase
 
         function testValidatorWithArrays(testCase)
             % Test that the validator correctly handles arrays
-            import omkg.validator.mustBeInstanceOrIdentifier
+            import omkg.internal.validator.mustBeInstanceOrIdentifier
 
             % Test string array - should pass
             testIds = ["12345678-1234-5678-9012-123456789012", ...

@@ -36,7 +36,7 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
         function allStructs = postProcessDocuments(obj, allStructs)
             arguments
                 obj (1,1) openminds.internal.serializer.JsonLdSerializer
-                allStructs (1,:) {omkg.validator.mustBeCellOfStructs}
+                allStructs (1,:) {omkg.internal.validator.mustBeCellOfStructs}
             end
 
             % Apply property filter if present

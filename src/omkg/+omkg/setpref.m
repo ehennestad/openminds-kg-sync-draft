@@ -14,7 +14,7 @@ function pref = setpref(preferenceName, preferenceValue)
         preferenceValue
     end
 
-    pref = omkg.util.Preferences.getSingleton;
+    pref = omkg.internal.util.Preferences.getSingleton;
     pref.(preferenceName) = preferenceValue;
 
     if preferenceName == "DefaultServer"

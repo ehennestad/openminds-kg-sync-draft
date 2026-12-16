@@ -30,7 +30,7 @@ classdef KGResolver < openminds.interface.LinkResolver
 %   See also openminds.registerLinkResolver, kgpull
 
     properties (Constant)
-        IRIPrefix = omkg.constants.KgInstanceIRIPrefix + "/"
+        IRIPrefix = omkg.internal.constants.KgInstanceIRIPrefix + "/"
     end
 
     properties (SetAccess = immutable)

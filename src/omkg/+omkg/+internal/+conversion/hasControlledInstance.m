@@ -27,7 +27,7 @@ function tf = hasControlledInstance(openMindsIdentifier)
 
     tf = false;
 
-    if ~startsWith(openMindsIdentifier, omkg.constants.OpenMINDSInstanceIRIPrefix)
+    if ~startsWith(openMindsIdentifier, omkg.internal.constants.OpenMINDSInstanceIRIPrefix)
         return
     end
 

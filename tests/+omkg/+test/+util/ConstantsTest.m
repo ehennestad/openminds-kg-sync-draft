@@ -11,7 +11,7 @@ classdef ConstantsTest < matlab.unittest.TestCase
         function testKgInstanceIRIPrefix(testCase)
             % Test KG instance IRI prefix constant
 
-            prefix = omkg.constants.KgInstanceIRIPrefix;
+            prefix = omkg.internal.constants.KgInstanceIRIPrefix;
 
             testCase.verifyClass(prefix, 'string', ...
                 'KgInstanceIRIPrefix should be a string');
@@ -26,7 +26,7 @@ classdef ConstantsTest < matlab.unittest.TestCase
         function testKgNamespaceIRI(testCase)
             % Test KG namespace IRI constant
 
-            namespace = omkg.constants.KgNamespaceIRI;
+            namespace = omkg.internal.constants.KgNamespaceIRI;
 
             testCase.verifyClass(namespace, 'string', ...
                 'KgNamespaceIRI should be a string');
@@ -39,8 +39,8 @@ classdef ConstantsTest < matlab.unittest.TestCase
         function testOpenMINDSConstants(testCase)
             % Test OpenMINDS-specific constants
 
-            omNamespace = omkg.constants.OpenMINDSNamespaceIRI;
-            omPrefix = omkg.constants.OpenMINDSInstanceIRIPrefix;
+            omNamespace = omkg.internal.constants.OpenMINDSNamespaceIRI;
+            omPrefix = omkg.internal.constants.OpenMINDSInstanceIRIPrefix;
 
             testCase.verifyClass(omNamespace, 'string', ...
                 'OpenMINDSNamespaceIRI should be a string');
@@ -63,7 +63,7 @@ classdef ConstantsTest < matlab.unittest.TestCase
             % v3-and-below uses distinct "controlledTerms/" and "core/"
             % segments; v4-and-above collapses both into "types/".
 
-            typePrefix = omkg.constants.OpenMINDSControlledTypeIRIPrefix;
+            typePrefix = omkg.internal.constants.OpenMINDSControlledTypeIRIPrefix;
 
             testCase.verifyClass(typePrefix, 'string', ...
                 'OpenMINDSControlledTypeIRIPrefix should be a string');
@@ -76,8 +76,8 @@ classdef ConstantsTest < matlab.unittest.TestCase
         function testConstantRelationships(testCase)
             % Test relationships between constants
 
-            kgNamespace = omkg.constants.KgNamespaceIRI;
-            kgPrefix = omkg.constants.KgInstanceIRIPrefix;
+            kgNamespace = omkg.internal.constants.KgNamespaceIRI;
+            kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
 
             % KG instance prefix should be based on KG namespace
             testCase.verifyTrue(startsWith(kgPrefix, kgNamespace), ...

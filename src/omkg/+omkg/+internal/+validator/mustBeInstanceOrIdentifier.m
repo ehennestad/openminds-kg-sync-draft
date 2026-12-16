@@ -23,21 +23,21 @@ function mustBeInstanceOrIdentifier(target)
                     "openMINDS instance at index %d must have a valid 'id' property for deletion.", i)
             end
             % Validate each instance ID is a valid KG identifier
-            omkg.validator.mustBeValidKGIdentifier(target(i).id)
+            omkg.internal.validator.mustBeValidKGIdentifier(target(i).id)
         end
     elseif isa(target, 'cell')
         for i = 1:numel(target)
             currentTarget = target{i};
             assert(openminds.utility.isInstance(currentTarget))
             % Validate each instance ID is a valid KG identifier
-            omkg.validator.mustBeValidKGIdentifier(currentTarget.id)
+            omkg.internal.validator.mustBeValidKGIdentifier(currentTarget.id)
         end
 
     elseif isstring(target) || ischar(target)
         % For strings (scalar or array), validate each is a valid KG identifier
         target = string(target);
         for i = 1:numel(target)
-            omkg.validator.mustBeValidKGIdentifier(target(i));
+            omkg.internal.validator.mustBeValidKGIdentifier(target(i));
         end
     else
         error("OMKG:mustBeInstanceOrIdentifier:invalidType", ...

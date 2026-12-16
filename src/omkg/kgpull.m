@@ -70,7 +70,7 @@ function instances = kgpull(identifiers, options)
 % See also: kgsave, kglist, kgdelete
 
     arguments
-        identifiers (1,:) string {mustBeNonempty, omkg.validator.mustBeValidKGIdentifier}
+        identifiers (1,:) string {mustBeNonempty, omkg.internal.validator.mustBeValidKGIdentifier}
         options.NumLinksToResolve (1,1) double {mustBeNonnegative, mustBeInteger} = 0
         options.Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["RELEASED", "IN_PROGRESS"]
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")

@@ -30,7 +30,7 @@ function tf = isOpenMindsInstanceIRI(iris)
         return
     end
 
-    tf = startsWith(iris, omkg.constants.OpenMINDSInstanceIRIPrefix);
+    tf = startsWith(iris, omkg.internal.constants.OpenMINDSInstanceIRIPrefix);
 
     instancePath = repmat("", size(iris));
     instancePath(tf) = extractAfter(iris(tf), "/instances/");

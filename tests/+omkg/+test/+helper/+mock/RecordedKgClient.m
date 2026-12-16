@@ -131,7 +131,7 @@ end
 function kgIRI = toKgIRI(identifier)
     kgIRI = string(identifier);
     if ~startsWith(kgIRI, "https://")
-        kgIRI = omkg.constants.KgInstanceIRIPrefix + "/" + kgIRI;
+        kgIRI = omkg.internal.constants.KgInstanceIRIPrefix + "/" + kgIRI;
     end
     kgIRI = char(kgIRI);
 end

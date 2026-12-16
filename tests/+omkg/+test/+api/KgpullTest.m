@@ -70,7 +70,7 @@ classdef KgpullTest < matlab.unittest.TestCase
 
         function testPullWithKgPrefix(testCase)
             % Test with KG-prefixed identifier
-            kgPrefix = omkg.constants.KgInstanceIRIPrefix;
+            kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
             prefixedId = kgPrefix + "/" + testCase.TestIdentifier;
 
             result = kgpull(prefixedId, 'Client', testCase.MockClient);

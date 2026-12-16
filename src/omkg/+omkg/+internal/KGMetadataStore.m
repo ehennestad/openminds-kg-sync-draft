@@ -53,7 +53,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         % it is created, so a second instance with the same identifying
         % values in one save is matched here instead.
         CreatedIdentifiers
-        SpaceConfiguration omkg.util.SpaceConfiguration
+        SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         PayloadLogFolder (1,1) string = missing % todo: Expose in constructor?
     end
@@ -67,7 +67,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
                 propValues.QueryClient = ebrains.kg.api.QueriesClient()
                 propValues.DefaultServer (1,1) ebrains.kg.enum.KGServer
                 propValues.DefaultSpace (1,1) string
-                propValues.SpaceConfiguration = omkg.util.SpaceConfiguration.loadDefault()
+                propValues.SpaceConfiguration = omkg.internal.util.SpaceConfiguration.loadDefault()
                 propValues.Verbose (1,1) logical = true
                 propValues.SaveMode (1,1) omkg.enum.SaveMode = omkg.enum.SaveMode.Update
                 propValues.NewInstanceSaveMode (1,1) string = "match"
@@ -200,7 +200,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
 
         function writeExistingInstance(obj, instance, kgIRI, jsonDoc)
         % writeExistingInstance - Update or replace a KG instance, by SaveMode
-            uuid = omkg.util.getIdentifierUUID(kgIRI);
+            uuid = omkg.internal.util.getIdentifierUUID(kgIRI);
 
             if ~ismissing(obj.PayloadLogFolder)
                 filename = "kg_payload_" + uuid + ".jsonld";
@@ -264,7 +264,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             if isempty(identifier) || ~ischar(identifier) && ~isstring(identifier)
                 isKg = false;
             else
-                kgPrefix = omkg.constants.KgInstanceIRIPrefix;
+                kgPrefix = omkg.internal.constants.KgInstanceIRIPrefix;
                 isKg = startsWith(string(identifier), kgPrefix);
             end
         end
@@ -279,7 +279,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             else
                 error('Unsupported instance identifier.')
             end
-            omkg.validator.mustBeValidUUID(uuid)
+            omkg.internal.validator.mustBeValidUUID(uuid)
         end
 
         function space = resolveSpace(obj, instance)

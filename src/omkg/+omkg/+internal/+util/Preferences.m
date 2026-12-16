@@ -10,7 +10,7 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
 %                                       "auto" to resolve space
 %                                       automatically given type.
 %                                       Auto-resolving is handled by
-%                                       omkg.util.SpaceConfiguration
+%                                       omkg.internal.util.SpaceConfiguration
 %       KgOpenMINDSVersion  (double)  : The openMINDS model version (major
 %                                       version number) the KG is assumed
 %                                       to use. The KG does not expose this
@@ -48,7 +48,9 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
     end
 
     properties (Constant, Access = private)
-        Filename = fullfile(prefdir, 'OMKGToolboxPreferences.mat')
+        % The values are saved as a struct, not as this object, so the file
+        % stays readable whatever the class is named.
+        Filename = fullfile(prefdir, 'OMKGPreferences.mat')
     end
 
     methods (Access = private) % Constructor
@@ -56,17 +58,35 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
         function obj = Preferences()
             if isfile(obj.Filename)
                 try
-                    S = load(obj.Filename);
-                    obj = S.obj;
-                catch
-                    warning('Could not load preferences, using defaults')
+                    savedValues = load(obj.Filename);
+                    obj.applySavedValues(savedValues)
+                catch ME
+                    warning('OMKG:Preferences:NotLoaded', ...
+                        'Could not load preferences from "%s", using defaults: %s', ...
+                        obj.Filename, ME.message)
                 end
             end
             obj.addListeners()
         end
 
         function save(obj)
-            save(obj.Filename, 'obj');
+            values = struct();
+            for propertyName = reshape(string(properties(obj)), 1, [])
+                values.(propertyName) = obj.(propertyName);
+            end
+            save(obj.Filename, '-struct', 'values');
+        end
+
+        function applySavedValues(obj, savedValues)
+        % applySavedValues - Set each saved value that is still a preference
+        %
+        %   Assignments inside the class's own methods do not go through
+        %   the subsasgn overload, so loading does not save the file again.
+            for propertyName = reshape(string(fieldnames(savedValues)), 1, [])
+                if ismember(propertyName, properties(obj))
+                    obj.(propertyName) = savedValues.(propertyName);
+                end
+            end
         end
     end
 
@@ -166,7 +186,7 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
             persistent objStore
 
             if isempty(objStore)
-                objStore = omkg.util.Preferences();
+                objStore = omkg.internal.util.Preferences();
             end
 
             obj = objStore;
