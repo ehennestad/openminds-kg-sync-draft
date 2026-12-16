@@ -14,13 +14,14 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
 %   openMINDS instance, a DOI, a web page) is left for openMINDS to keep as
 %   a reference or resolve from its instance library.
 %
-%   Controlled instances: a link to a KG node that is a controlled
-%   instance (a species, a unit, a license) is read as the matching
-%   instance of the local openMINDS library. To know which links those
-%   are, the nodes behind links on properties that accept a controlled
-%   term are downloaded once and remembered in
-%   omkg.internal.ControlledInstanceCache, whatever the depth. Such a node
-%   is not part of the result when the library has its instance.
+%   Library instances: a link to a KG node that is an instance of the
+%   openMINDS instance library (a species, a unit, a license, a brain
+%   atlas version) is read as the matching instance of the local library.
+%   To know which links those are, the nodes behind links on properties
+%   that accept a type with library instances are downloaded once and
+%   remembered in omkg.internal.ControlledInstanceCache, whatever the
+%   depth. Such a node is not part of the result when the library has its
+%   instance.
 %
 %   A linked node that the KG does not return is reported with a warning
 %   and left out; the link to it stays a reference.
@@ -72,17 +73,17 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
     newNodes = kgNodes;
 
     for level = 0:options.NumLinksToResolve
-        [linkIRIs, controlledLinkIRIs] = omkg.internal.kg.listLinks(newNodes);
+        [linkIRIs, libraryLinkIRIs] = omkg.internal.kg.listLinks(newNodes);
 
         if level < options.NumLinksToResolve
             linksToFollow = setdiff(linkIRIs, downloadedIRIs, 'stable');
         else
             linksToFollow = string.empty(1, 0);
         end
-        unknownControlledLinks = controlledLinkIRIs( ...
-            ~cache.isKnown(controlledLinkIRIs) & ~ismember(controlledLinkIRIs, downloadedIRIs));
+        unknownLibraryLinks = libraryLinkIRIs( ...
+            ~cache.isKnown(libraryLinkIRIs) & ~ismember(libraryLinkIRIs, downloadedIRIs));
 
-        linksToDownload = unique([linksToFollow, unknownControlledLinks], 'stable');
+        linksToDownload = unique([linksToFollow, unknownLibraryLinks], 'stable');
         if isempty(linksToDownload)
             break
         end
