@@ -163,7 +163,9 @@ classdef KGResolverTest < matlab.unittest.TestCase
 
             subject.resolve('NumLinksToResolve', 1);
 
-            species = subject.species;
+            % A property that accepts several types holds a set; indexing it
+            % gives the instance.
+            species = subject.species(1);
             testCase.verifyClass(species, 'openminds.controlledterms.Species')
             testCase.verifyEqual(string(species.id), testCase.ControlledIri)
             testCase.verifyEqual(species.name, libraryInstance.name)
@@ -204,7 +206,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
 
             dataset.resolve('NumLinksToResolve', 1);
 
-            custodian = dataset.custodian;
+            custodian = dataset.custodian(1);
             testCase.verifyClass(custodian, 'openminds.core.Person')
             testCase.verifyEqual(custodian.givenName, "John")
         end
