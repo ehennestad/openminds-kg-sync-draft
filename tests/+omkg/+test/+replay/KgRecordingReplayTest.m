@@ -7,12 +7,28 @@ classdef KgRecordingReplayTest < matlab.unittest.TestCase
 %   as in CI: recordings hold real KG documents and are kept outside this
 %   repository.
 %
+%   Every recorded node must be read, except those in ExpectedUnread,
+%   which must not be: a node of that list that starts to be read fails
+%   the test as well, so that the list is kept current. Nodes of the list
+%   that are not in the recording are ignored.
+%
 %   Example:
 %       setenv("OMKG_KG_RECORDING", "/path/to/recording")
 %       runtests("omkg.test.replay.KgRecordingReplayTest")
 
     properties (Constant)
         EnvironmentVariable = "OMKG_KG_RECORDING"
+
+        % KG nodes that cannot be read, each with the reason
+        ExpectedUnread = struct( ...
+            'Identifier', { ...
+                "https://kg.ebrains.eu/api/instances/e8a45bf8-4bc4-4087-896a-3fb74e05b507", ...
+                "https://kg.ebrains.eu/api/instances/93009b71-b2b9-4e50-b730-e702ef466f04", ...
+                "https://kg.ebrains.eu/api/instances/4784ae53-67e0-4378-bf3f-c05d44d2de73"}, ...
+            'Reason', { ...
+                "Phenotype is not a type of openMINDS v4", ...
+                "StimulusType is not a type of openMINDS v4", ...
+                "a GRIDID in the www.grid.ac form, which the v4 GRIDID pattern of the openMINDS schema rejects"})
     end
 
     properties
@@ -51,9 +67,13 @@ classdef KgRecordingReplayTest < matlab.unittest.TestCase
             unread = vertcat(results.Unread{:});
             testCase.log(1, sprintf("kglist read %d of %d recorded nodes, of %d types, in %.1f s", ...
                 sum(results.NumRead), sum(results.NumRecorded), height(results), sum(results.Seconds)))
-            testCase.verifyEmpty(unread, ...
+            expectedIds = testCase.expectedUnreadIds();
+            unexpected = unread(~ismember(unread.Identifier, expectedIds), :);
+            testCase.verifyEmpty(unexpected, ...
                 sprintf("kglist did not read %d of the recorded nodes:\n%s", ...
-                height(unread), formatUnread(unread)))
+                height(unexpected), formatUnread(unexpected)))
+            testCase.verifyEmpty(setdiff(expectedIds, unread.Identifier), ...
+                "kglist read nodes listed in ExpectedUnread; remove them from the list.")
         end
 
         function testKgpullReadsEveryRecordedNode(testCase)
@@ -74,9 +94,21 @@ classdef KgRecordingReplayTest < matlab.unittest.TestCase
             missingIds = setdiff(recordedIds, readIds);
             testCase.log(1, sprintf("kgpull read %d of %d recorded nodes", ...
                 numel(recordedIds) - numel(missingIds), numel(recordedIds)))
-            testCase.verifyEmpty(missingIds, ...
+            expectedIds = testCase.expectedUnreadIds();
+            unexpectedIds = setdiff(missingIds, expectedIds);
+            testCase.verifyEmpty(unexpectedIds, ...
                 sprintf("kgpull did not read %d of the recorded nodes. Its warnings:\n%s", ...
-                numel(missingIds), warningText))
+                numel(unexpectedIds), warningText))
+            testCase.verifyEmpty(setdiff(expectedIds, missingIds), ...
+                "kgpull read nodes listed in ExpectedUnread; remove them from the list.")
+        end
+    end
+
+    methods (Access = private)
+        function ids = expectedUnreadIds(testCase)
+        % expectedUnreadIds - Identifiers of ExpectedUnread that are in the recording
+            ids = [testCase.ExpectedUnread.Identifier];
+            ids = intersect(ids, testCase.Client.listNodeIdentifiers());
         end
     end
 end
