@@ -6,8 +6,8 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
-% - releaseInstance, getReleaseStatus (for kgrelease, kgreleasestatus)
-% - moveInstance (for kgmove)
+% - releaseInstance, getReleaseStatus (for omkg.curation.release, omkg.curation.releaseStatus)
+% - moveInstance (for omkg.curation.move)
 % - getInstancesBulk (for kgpull link resolution)
 %
 % Testing Methods:

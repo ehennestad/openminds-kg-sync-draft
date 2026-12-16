@@ -1,15 +1,17 @@
-function kgmove(target, space, options)
-% KGMOVE Move instances to another space in the EBRAINS Knowledge Graph
+function move(target, space, options)
+% move - Move instances to another space in the EBRAINS Knowledge Graph
 %
 % Syntax:
-%   kgmove(target, space)
-%   kgmove(target, space, Name, Value)
+%   omkg.curation.move(target, space)
+%   omkg.curation.move(target, space, Name, Value)
 %
 % Description:
 %   Moves each instance to the given KG space. The instance keeps its KG
 %   identifier, so local instances and links to it stay valid. Only the
 %   given instances are moved; instances they link to stay where they
-%   are. Moving needs the right to create instances in the target space.
+%   are. The KG checks the right to create instances in the target space
+%   and asks for no release rights, so a provider can move their own
+%   drafts, for example from "myspace" to a collab space.
 %
 %   A released instance cannot be moved: the KG refuses it with status
 %   409 (Conflict) as long as the instance has a released version. Move
@@ -42,9 +44,9 @@ function kgmove(target, space, options)
 %
 % Example:
 %   person = kgpull(personIdentifier);
-%   kgmove(person, "collab-my-collab")
+%   omkg.curation.move(person, "collab-my-collab")
 %
-% See also: kgsave, kgrelease, kgdelete
+% See also: kgsave, omkg.curation.release, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
