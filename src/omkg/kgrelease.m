@@ -37,7 +37,7 @@ function kgrelease(target, options)
 %   kgrelease(dataset)
 %   kgreleasestatus(dataset)   % "RELEASED"
 %
-% See also: kgreleasestatus, kgpull, kgsave, kgdelete
+% See also: kgreleasestatus, kgmove, kgpull, kgsave, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
