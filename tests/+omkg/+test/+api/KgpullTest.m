@@ -52,6 +52,29 @@ classdef KgpullTest < matlab.unittest.TestCase
 
     methods (Test)
 
+        function testRequestedOrderIsKeptAcrossTypes(testCase)
+            % The nodes are read grouped by type; the requested instances
+            % are still returned in the order they were asked for.
+            identifiers = "d1b2c3d4-0000-4000-8000-00000000000" + ["1", "2", "3"];
+            types = ["Person", "Organization", "Person"];
+            nameProperties = ["givenName", "fullName", "givenName"];
+            nodes = cell(1, 3);
+            for i = 1:3
+                nodes{i} = struct('x_id', omkg.internal.constants.KgInstanceIRIPrefix + "/" + identifiers(i), ...
+                    'x_type', {{char("https://openminds.om-i.org/types/" + types(i))}});
+                nodes{i}.("https___openminds_om_i_org_props_" + nameProperties(i)) = 'Name';
+            end
+            testCase.MockClient.setBulkResponse(nodes);
+
+            result = kgpull(identifiers, 'Client', testCase.MockClient);
+
+            testCase.verifyEqual(cellfun(@class, result, 'UniformOutput', false), ...
+                {'openminds.core.actors.Person', 'openminds.core.actors.Organization', ...
+                'openminds.core.actors.Person'})
+            testCase.verifyEqual(cellfun(@(instance) string(instance.id), result), ...
+                omkg.internal.constants.KgInstanceIRIPrefix + "/" + identifiers)
+        end
+
         function testBasicPull(testCase)
             % Test basic metadata retrieval with valid identifier
 
