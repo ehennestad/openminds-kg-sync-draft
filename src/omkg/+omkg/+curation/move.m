@@ -9,7 +9,9 @@ function move(target, space, options)
 %   Moves each instance to the given KG space. The instance keeps its KG
 %   identifier, so local instances and links to it stay valid. Only the
 %   given instances are moved; instances they link to stay where they
-%   are. Moving needs the right to create instances in the target space.
+%   are. Moving needs only the right to create instances in the target
+%   space, not release rights: a provider can move their own drafts, for
+%   example from "myspace" to a collab space.
 %
 %   A released instance cannot be moved: the KG refuses it with status
 %   409 (Conflict) as long as the instance has a released version. Move
