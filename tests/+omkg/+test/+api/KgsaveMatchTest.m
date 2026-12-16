@@ -125,8 +125,9 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
             if ~iscell(filters)
                 filters = num2cell(filters);
             end
-            paths = cellfun(@(p) string(p.path), filters);
-            values = cellfun(@(p) string(p.filter.value), filters);
+            % jsondecode returns the list as a column
+            paths = reshape(cellfun(@(p) string(p.path), filters), 1, []);
+            values = reshape(cellfun(@(p) string(p.filter.value), filters), 1, []);
             testCase.verifyEqual(paths, ["https://openminds.om-i.org/props/givenName", ...
                 "https://openminds.om-i.org/props/familyName"])
             testCase.verifyEqual(values, ["Jane", "Doe"])
@@ -216,7 +217,8 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
             if ~iscell(nested)
                 nested = num2cell(nested);
             end
-            testCase.verifyEqual(cellfun(@(p) string(p.filter.value), nested), ["MD5", "abc123"])
+            values = reshape(cellfun(@(p) string(p.filter.value), nested), 1, []);
+            testCase.verifyEqual(values, ["MD5", "abc123"])
         end
     end
 
