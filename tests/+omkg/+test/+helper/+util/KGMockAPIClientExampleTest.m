@@ -92,8 +92,8 @@ classdef KGMockAPIClientExampleTest < matlab.unittest.TestCase
             try
                 kgpull(testUUID, 'Client', testCase.MockClient);
 
-                testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1, ...
-                    'Should call getInstance once');
+                testCase.verifyTrue(testCase.MockClient.wasCalledWith('getInstancesBulk', 1, testUUID), ...
+                    'Should read the instance through getInstancesBulk');
 
             catch ME
                 if contains(ME.message, 'openminds') || contains(ME.message, 'ebrains')

@@ -82,7 +82,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
                 'A typed reference should be populated in place')
             testCase.verifyEqual(personStub.givenName, "John")
             testCase.verifyEqual(personStub.familyName, "Doe")
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1)
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 1)
         end
 
         function testResolveNodeReplacesMixedTypeReference(testCase)
@@ -104,7 +104,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
             resolver.resolveNode(personStub);
 
             testCase.verifyTrue(testCase.MockClient.wasCalledWithOption(...
-                'getInstance', 'Server', ebrains.kg.enum.KGServer.PREPROD))
+                'getInstancesBulk', 'Server', ebrains.kg.enum.KGServer.PREPROD))
         end
 
         function testResolveNodePopulatesControlledInstanceInPlace(testCase)
@@ -124,7 +124,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
                 'The resolved node must keep the identifier of the reference')
             testCase.verifyEqual(resolved.name, libraryInstance.name)
             testCase.verifyEqual(resolved.definition, libraryInstance.definition)
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 0, ...
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 0, ...
                 'Controlled instances should not be downloaded')
         end
 
@@ -140,7 +140,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(resolved.id), testCase.ControlledIri, ...
                 'The replacement must carry the identifier of the reference')
             testCase.verifyEqual(resolved.name, libraryInstance.name)
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 0, ...
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 0, ...
                 'Controlled instances should not be downloaded')
         end
 
@@ -188,7 +188,7 @@ classdef KGResolverTest < matlab.unittest.TestCase
 
             resolved = resolver.resolveNode(speciesStub);
 
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1, ...
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 1, ...
                 'A term the library does not hold must be downloaded')
             testCase.verifyEqual(string(resolved.id), testCase.ControlledIri)
             testCase.verifyEqual(resolved.name, "Mus musculus")
@@ -220,15 +220,15 @@ classdef KGResolverTest < matlab.unittest.TestCase
             openminds.registerLinkResolver(testCase.createResolver())
             personStub = openminds.core.Person('id', testCase.PersonIri, 'IsReference', true);
             personStub.resolve();
-            testCase.verifyEqual(firstClient.getCallCount('getInstance'), 1)
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 0)
+            testCase.verifyEqual(firstClient.countBulkCalls(true), 1)
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 0)
 
             % Registering with Replace swaps in the new resolver
             openminds.registerLinkResolver(testCase.createResolver(), "Replace", true)
             personStub = openminds.core.Person('id', testCase.PersonIri, 'IsReference', true);
             personStub.resolve();
-            testCase.verifyEqual(firstClient.getCallCount('getInstance'), 1)
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1)
+            testCase.verifyEqual(firstClient.countBulkCalls(true), 1)
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(true), 1)
         end
     end
 

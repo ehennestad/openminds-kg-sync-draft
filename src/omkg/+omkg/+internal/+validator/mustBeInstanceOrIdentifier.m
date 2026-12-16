@@ -20,7 +20,7 @@ function mustBeInstanceOrIdentifier(target)
         for i = 1:numel(target)
             if isempty(target(i).id) || target(i).id == ""
                 error("OMKG:mustBeInstanceOrIdentifier:missingId", ...
-                    "openMINDS instance at index %d must have a valid 'id' property for deletion.", i)
+                    "openMINDS instance at index %d must have a KG identifier in its 'id' property.", i)
             end
             % Validate each instance ID is a valid KG identifier
             omkg.internal.validator.mustBeValidKGIdentifier(target(i).id)

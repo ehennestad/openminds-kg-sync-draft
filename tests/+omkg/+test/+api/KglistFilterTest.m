@@ -124,14 +124,14 @@ classdef KglistFilterTest < matlab.unittest.TestCase
 
             testCase.verifyError(@() kglist("Person", Filter=struct("contactInformation", contact), ...
                 Client=testCase.Client, QueryClient=testCase.QueryClient), ...
-                "OMKG:kglist:InvalidFilter")
+                "OMKG:Filter:InvalidFilter")
             testCase.verifyEmpty(testCase.QueryClient.Queries)
         end
 
         function testUnknownPropertyErrors(testCase)
             testCase.verifyError(@() kglist("Person", Filter=struct("notAProperty", "x"), ...
                 Client=testCase.Client, QueryClient=testCase.QueryClient), ...
-                "OMKG:kglist:validator:InvalidPropertyName")
+                "OMKG:validator:InvalidPropertyName")
         end
 
         function testNoMatchesReturnsAnEmptyArray(testCase)

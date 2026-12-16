@@ -69,9 +69,11 @@ function [instances, nextPage] = kglist(type, options)
 %       that caps the page size is paged through completely.
 %
 % Errors:
-%   OMKG:kglist:InvalidFilter - A Filter value cannot be matched in a KG
+%   OMKG:Filter:InvalidFilter - A Filter value cannot be matched in a KG
 %       query: an empty value, a linked instance without a KG identifier,
 %       or an embedded instance without identifying values.
+%   OMKG:validator:InvalidPropertyName - A Filter field is not a property
+%       of the type.
 %
 % Example:
 %   [people, nextPage] = kglist("Person", Size=20);
@@ -82,13 +84,13 @@ function [instances, nextPage] = kglist(type, options)
 %
 %   does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"));
 %
-% See also: kgpull, kgquery, kgsave, kgdelete
+% See also: kgcount, kgpull, kgquery, kgsave, kgdelete
 
     arguments
         type (1,1) openminds.enum.Types
         options.Space (1,1) string = ""
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
-        options.Filter (1,1) struct {mustNameProperties(options.Filter, type)}
+        options.Filter (1,1) struct {omkg.internal.validator.mustNameProperties(options.Filter, type)}
         options.From (1,1) uint64 = 0
         options.Size (1,1) uint64
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
@@ -152,20 +154,7 @@ function [kgNodes, numListed] = listMatchingNodes(type, space, options)
 %   one bulk request, so they arrive in the shape the instances endpoint
 %   gives them.
 
-    template = feval(type.ClassName);
-    filterNames = string(fieldnames(options.Filter));
-    for name = reshape(filterNames, 1, [])
-        template.(name) = options.Filter.(name);
-    end
-    query = omkg.internal.kg.buildExistenceQuery(template, ...
-        struct(char(string(type)), {filterNames}));
-    if query == ""
-        error("OMKG:kglist:InvalidFilter", ...
-            ['The Filter cannot be matched in a KG query. Every value must ', ...
-            'be non-empty, a linked instance in it must carry a KG identifier ', ...
-            '(pull or save it first) or be an openMINDS library instance, and ', ...
-            'an embedded instance must hold its identifying values.'])
-    end
+    query = omkg.internal.kg.buildFilterQuery(type, options.Filter);
 
     request = {"stage", options.Stage, "from", options.From, "Server", options.Server};
     % A query without restrictToSpaces runs over every space the user may read.
@@ -188,18 +177,4 @@ function [kgNodes, numListed] = listMatchingNodes(type, space, options)
     identifiers = string(cellfun(@(match) char(match.x_id), matches, 'UniformOutput', false));
     kgNodes = omkg.internal.kg.downloadGraph(reshape(identifiers, 1, []), ...
         Stage=options.Stage, Server=options.Server, Client=options.Client);
-end
-
-function mustNameProperties(filter, type)
-% mustNameProperties - Validate that every field of a Filter names a property of the type
-    instanceProps = string(properties(feval(type.ClassName)));
-    filterNames = string(fieldnames(filter));
-    isProperty = ismember(filterNames, instanceProps);
-    if ~all(isProperty)
-        error("OMKG:kglist:validator:InvalidPropertyName", ...
-            ['Filter field "%s" is not a property of type "%s". ' ...
-            'Use one of these property names:\n%s\n'], ...
-            filterNames(find(~isProperty, 1)), string(type), ...
-            strjoin("  - " + instanceProps, newline))
-    end
 end
