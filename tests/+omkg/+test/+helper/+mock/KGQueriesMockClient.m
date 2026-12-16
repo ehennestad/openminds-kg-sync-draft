@@ -1,6 +1,8 @@
 classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 % KGQueriesMockClient - KG query API client that answers from set responses
 %
+%   saveQuery records each query it is given in SavedQueries.
+%
 %   runDynamicQuery and runQueryById record each query and return the next
 %   response queued with addQueryResponse, or no results when the queue is
 %   empty. A response is the data array of a query result as the real
@@ -24,6 +26,10 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 
         % The name-value arguments of each runQueryById call, in order
         QueryByIdOptions (1,:) cell = {}
+
+        % One element per saveQuery call, in order: struct with fields
+        % Identifier, Payload and Options (the name-value arguments)
+        SavedQueries (1,:) struct = struct('Identifier', {}, 'Payload', {}, 'Options', {})
     end
 
     properties (Access = private)
@@ -39,6 +45,12 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
             obj.Queries(end+1) = string(jsonldPayload);
             obj.QueryOptions{end+1} = varargin;
             result = obj.nextResponse();
+        end
+
+        function result = saveQuery(obj, identifier, jsonldPayload, varargin)
+            obj.SavedQueries(end+1) = struct('Identifier', string(identifier), ...
+                'Payload', string(jsonldPayload), 'Options', {varargin});
+            result = struct();
         end
 
         function result = runQueryById(obj, queryId, varargin)
