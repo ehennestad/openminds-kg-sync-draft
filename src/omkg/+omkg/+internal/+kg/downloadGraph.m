@@ -1,8 +1,8 @@
-function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
+function [kgNodes, numRequestedNodes, incomingLinks] = downloadGraph(identifiers, options)
 % downloadGraph - Download KG nodes and the nodes they link to, up to a depth
 %
 % Syntax:
-%   [kgNodes, numRequestedNodes] = omkg.internal.kg.downloadGraph(identifiers, Name, Value)
+%   [kgNodes, numRequestedNodes, incomingLinks] = omkg.internal.kg.downloadGraph(identifiers, Name, Value)
 %
 % Description:
 %   Downloads the nodes with the given identifiers, then follows their
@@ -31,6 +31,9 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
 %
 % Name-Value Arguments:
 %   NumLinksToResolve - How many levels of links to follow. Default: 0
+%   IncomingLinksPageSize - How many incoming links of the requested nodes
+%            to ask for, per property and type of the linking instance.
+%            Default: 0, i.e. none are asked for.
 %   Stage  - Stages to look in, in order of preference
 %   Server - KG server
 %   Client - KG API client (ebrains.kg.api.InstancesClient)
@@ -43,10 +46,14 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
 %       requested nodes. The KG may answer a request with a node whose @id
 %       differs from the identifier asked for, so callers find the
 %       requested nodes by position, not by identifier.
+%   incomingLinks - Table of the links to the requested nodes from other
+%       KG instances (see omkg.internal.kg.readIncomingLinks); empty unless
+%       IncomingLinksPageSize is above 0.
 
     arguments
         identifiers (1,:) string
         options.NumLinksToResolve (1,1) double {mustBeNonnegative, mustBeInteger} = 0
+        options.IncomingLinksPageSize (1,1) double {mustBeNonnegative, mustBeInteger} = 0
         options.Stage (1,:) ebrains.kg.enum.KGStage {mustBeNonempty} = ["RELEASED", "IN_PROGRESS"]
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
@@ -59,14 +66,23 @@ function [kgNodes, numRequestedNodes] = downloadGraph(identifiers, options)
     % The requested nodes. A request for one node errors when the KG does
     % not have it; that error is the caller's answer and is not caught. A
     % request for several leaves out, with a warning, those it lacks.
+    incomingLinksRequest = {};
+    if options.IncomingLinksPageSize > 0
+        incomingLinksRequest = {"returnIncomingLinks", true, ...
+            "incomingLinksPageSize", options.IncomingLinksPageSize};
+    end
     if isscalar(requestedUUIDs)
         requestedNodes = options.Client.getInstance( ...
-            requestedUUIDs, options.Stage, "Server", options.Server);
+            requestedUUIDs, options.Stage, incomingLinksRequest{:}, "Server", options.Server);
     else
         requestedNodes = options.Client.getInstancesBulk( ...
-            requestedUUIDs, options.Stage, "Server", options.Server);
+            requestedUUIDs, options.Stage, incomingLinksRequest{:}, "Server", options.Server);
     end
-    kgNodes = asRow(omkg.internal.kg.simplifyNode(asRow(requestedNodes)));
+
+    % The incoming links sit in a KG field that simplifying removes.
+    requestedNodes = asRow(requestedNodes);
+    incomingLinks = omkg.internal.kg.readIncomingLinks(requestedNodes);
+    kgNodes = asRow(omkg.internal.kg.simplifyNode(requestedNodes));
     numRequestedNodes = numel(kgNodes);
 
     downloadedIRIs = unique([requestedIRIs, nodeIds(kgNodes)], 'stable');

@@ -1,8 +1,9 @@
-function [graph, requested] = pullGraph(identifiers, options)
+function [graph, requested, incomingLinks] = pullGraph(identifiers, options, incomingLinksPageSize)
 % pullGraph - Download KG nodes and the nodes they link to, and read them as openMINDS instances
 %
 % Syntax:
 %   [graph, requested] = omkg.internal.kg.pullGraph(identifiers, options)
+%   [graph, requested, incomingLinks] = omkg.internal.kg.pullGraph(identifiers, options, incomingLinksPageSize)
 %
 % Description:
 %   The read path of kgpull and omkg.KGMetadataStore.load: downloads the
@@ -15,12 +16,17 @@ function [graph, requested] = pullGraph(identifiers, options)
 %   identifiers - KG identifiers (UUIDs or KG IRIs) of the nodes to read
 %   options     - omkg.internal.PullOptions, or a subclass, with every
 %                 option resolved (see omkg.internal.resolveOptions)
+%   incomingLinksPageSize - How many incoming links of each requested
+%                 instance to ask for, per property and type of the
+%                 linking instance. Default: 0, none.
 %
 % Output Arguments:
 %   graph     - Row cell array of every instance read: the requested
 %               instances and the linked instances downloaded with them
 %   requested - Row cell array of the requested instances that were read,
 %               in the order of identifiers
+%   incomingLinks - Table of the links to the requested instances from
+%               other KG instances (see omkg.internal.kg.readIncomingLinks)
 %
 % Errors:
 %   OMKG:kgpull:NothingRead - none of the requested instances could be read.
@@ -28,10 +34,12 @@ function [graph, requested] = pullGraph(identifiers, options)
     arguments
         identifiers (1,:) string
         options (1,1) omkg.internal.PullOptions
+        incomingLinksPageSize (1,1) double {mustBeNonnegative, mustBeInteger} = 0
     end
 
-    [kgNodes, numRequestedNodes] = omkg.internal.kg.downloadGraph(identifiers, ...
+    [kgNodes, numRequestedNodes, incomingLinks] = omkg.internal.kg.downloadGraph(identifiers, ...
         NumLinksToResolve=options.NumLinksToResolve, Stage=options.Stage, ...
+        IncomingLinksPageSize=incomingLinksPageSize, ...
         Server=options.Server, Client=options.Client);
     % MATLAB builds instances of one class in a row about twice as fast as
     % instances whose classes alternate: on a recording of 2,102 KG nodes
