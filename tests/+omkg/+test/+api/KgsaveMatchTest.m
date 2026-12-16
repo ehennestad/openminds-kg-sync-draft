@@ -26,6 +26,10 @@ classdef KgsaveMatchTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function createClients(testCase)
+            % Each test starts with no recorded KG values, so an Update
+            % sends every property set (see omkg.internal.ReadValueRecord).
+            omkg.internal.ReadValueRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
             testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
             testCase.InstanceClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
             % The KG answers a create request with the full IRI of the

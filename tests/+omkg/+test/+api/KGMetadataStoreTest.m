@@ -24,6 +24,10 @@ classdef KGMetadataStoreTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function isolate(testCase)
+            % Each test starts with no recorded KG values, so an Update
+            % sends every property set (see omkg.internal.ReadValueRecord).
+            omkg.internal.ReadValueRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
             import matlab.unittest.fixtures.TemporaryFolderFixture
             testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
             tempFolder = testCase.applyFixture(TemporaryFolderFixture);

@@ -20,6 +20,14 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %   identifying properties per type are listed in
 %   resources/defaults/identifying_properties.json.
 %
+% UPDATE:
+%   With SaveMode Update, an instance whose values were read or written in
+%   this MATLAB session (see omkg.internal.ReadValueRecord) is sent with
+%   only the properties whose value changed since, and an instance with no
+%   changed property is not sent at all (Log action "unchanged"). Without
+%   a record, every property that holds a value is sent. A property
+%   cleared locally is never sent, so Update does not clear it in the KG.
+%
 % DRY RUN:
 %   With DryRun true, every step of a save runs except the writes: the
 %   existence queries of "match" run, Replace is checked, and each write
@@ -38,7 +46,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         DefaultSpace (1,1) string
 
         % One row per instance written, in the order written: Action
-        % ("create", "update" or "replace"), Type (the openMINDS type
+        % ("create", "update", "replace", or "unchanged" for an Update
+        % that had no changed property to send), Type (the openMINDS type
         % name), Name (the instance's display name), Identifier (its KG
         % IRI), Space (the space it was created in; "" for an update or
         % replace), Matched (true when NewInstanceSaveMode "match"
@@ -356,6 +365,19 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         function writeExistingInstance(obj, instance, kgIRI, jsonDoc, isMatched)
         % writeExistingInstance - Update or replace a KG instance, by SaveMode
             uuid = omkg.internal.util.getIdentifierUUID(kgIRI);
+            sentValues = omkg.internal.ReadValueRecord.decodePayload(jsonDoc);
+
+            if obj.SaveMode == omkg.enum.SaveMode.Update
+                [jsonDoc, isUnchanged] = obj.keepChangedProperties(instance, kgIRI, jsonDoc, sentValues);
+                if isUnchanged
+                    obj.logWrite("unchanged", instance, kgIRI, "", isMatched, "")
+                    if obj.Verbose && ~obj.DryRun
+                        fprintf('Left instance "%s" of type "%s" as it is: no property changed.\n', ...
+                            string(instance), class(instance))
+                    end
+                    return
+                end
+            end
 
             if ~ismissing(obj.PayloadLogFolder)
                 filename = "kg_payload_" + uuid + ".jsonld";
@@ -368,6 +390,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             if obj.SaveMode == omkg.enum.SaveMode.Update
                 if ~obj.DryRun
                     obj.InstanceClient.updateInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                    obj.recordWrite(kgIRI, sentValues, false)
                 end
                 obj.logWrite("update", instance, kgIRI, "", isMatched, jsonDoc)
                 if obj.Verbose && ~obj.DryRun
@@ -377,6 +400,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             elseif obj.SaveMode == omkg.enum.SaveMode.Replace
                 if ~obj.DryRun
                     obj.InstanceClient.replaceInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                    obj.recordWrite(kgIRI, sentValues, true)
                 end
                 obj.logWrite("replace", instance, kgIRI, "", isMatched, jsonDoc)
                 if obj.Verbose && ~obj.DryRun
@@ -416,6 +440,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     "Server", obj.DefaultServer);
                 resp = omkg.internal.conversion.normalizeJsonLdKeywords(resp);
                 id = string(resp.data.at_id);
+                obj.recordWrite(id, omkg.internal.ReadValueRecord.decodePayload(jsonDoc), true)
             end
             obj.logWrite("create", instance, id, space, false, jsonDoc)
 
@@ -423,6 +448,54 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 fprintf('Saved instance "%s" of type "%s" to space "%s" with id "%s".\n', ...
                     string(instance), class(instance), space, id)
             end
+        end
+
+        function [jsonDoc, isUnchanged] = keepChangedProperties(obj, instance, kgIRI, jsonDoc, sentValues)
+        % keepChangedProperties - Payload with only the properties changed since the last read or write
+        %
+        %   isUnchanged is true when no property differs from the values
+        %   recorded for kgIRI. With no record, the payload is kept whole.
+            isUnchanged = false;
+            recordedValues = omkg.internal.ReadValueRecord.instance().lookup(kgIRI);
+            if isempty(recordedValues)
+                return
+            end
+
+            fieldNames = string(fieldnames(sentValues));
+            isChanged = arrayfun(@(name) ~isfield(recordedValues, name) ...
+                || ~isequal(sentValues.(name), recordedValues.(name)), fieldNames);
+            if ~any(isChanged)
+                isUnchanged = true;
+                return
+            end
+            if all(isChanged)
+                return
+            end
+
+            % The payload's field names are the property IRIs as jsondecode
+            % writes them; the serializer filters by property name.
+            propertyNames = erase(fieldNames(isChanged), [ ...
+                "https___openminds_om_i_org_props_", ...  % openMINDS v4 and above
+                "https___openminds_ebrains_eu_vocab_"]);  % openMINDS v3 and below
+            serializer = omkg.internal.KGSerializer(PropertyFilter=reshape(propertyNames, 1, []));
+            jsonDoc = instance.serialize("Serializer", serializer);
+        end
+
+        function recordWrite(~, kgIRI, sentValues, isWhole)
+        % recordWrite - Record what the KG holds after a write
+        %
+        %   A create or replace leaves exactly the values sent. An update
+        %   sets the values sent and keeps the others.
+            record = omkg.internal.ReadValueRecord.instance();
+            values = record.lookup(kgIRI);
+            if isWhole || isempty(values)
+                values = sentValues;
+            else
+                for name = reshape(string(fieldnames(sentValues)), 1, [])
+                    values.(name) = sentValues.(name);
+                end
+            end
+            record.record(kgIRI, values)
         end
 
         function logWrite(obj, action, instance, kgIRI, space, isMatched, payload)

@@ -87,6 +87,16 @@ classdef KGDeserializer < openminds.base.Deserializer
             obj.LegacyPropertyNames = readLegacyPropertyNames();
             obj.ControlledInstanceCache = omkg.internal.ControlledInstanceCache.instance();
         end
+
+        function instances = deserialize(obj, data)
+        % deserialize - Build instances from KG nodes and record the values read
+        %
+        %   The values of each instance read are kept in
+        %   omkg.internal.ReadValueRecord, so that kgsave with SaveMode
+        %   Update can send only the properties changed since.
+            instances = deserialize@openminds.base.Deserializer(obj, data);
+            omkg.internal.ReadValueRecord.instance().recordInstances(instances);
+        end
     end
 
     methods (Access = protected)

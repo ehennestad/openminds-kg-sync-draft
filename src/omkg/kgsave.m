@@ -31,9 +31,17 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %         - SaveMode: How to handle instances that already have a KG
 %                    identifier (default: Update). The mode also applies to
 %                    linked instances reached from the saved instance.
-%                    Update - merge with existing data. Empty local
-%                             properties are not sent, so Update never
-%                             clears a value in the KG.
+%                    Update - merge with existing data. Only the
+%                             properties whose value changed since the
+%                             instance was read (kgpull, kglist, kgquery)
+%                             or last saved in this MATLAB session are
+%                             sent, and an instance with no change is not
+%                             sent at all. An instance with no such record,
+%                             for example one loaded from a MAT file, is
+%                             sent with every property that holds a value.
+%                             Empty local properties are not sent, so
+%                             Update never clears a value in the KG; use
+%                             Replace to clear one.
 %                    Replace - completely replace existing data. kgsave
 %                             refuses, before anything is written, to
 %                             replace a KG instance whose values were not
@@ -85,7 +93,8 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %       Type: string array
 %   log - What was written: one row per instance written, the linked
 %       instances included, in the order written. Variables: Action
-%       ("create", "update" or "replace"), Type (openMINDS type name),
+%       ("create", "update", "replace", or "unchanged" for an Update with
+%       no changed property, which sends nothing), Type (openMINDS type name),
 %       Name (display name), Identifier (KG IRI), Space (space of a
 %       created instance, "" otherwise) and Matched (true when
 %       NewInstanceSaveMode "match" found the KG instance written to) and

@@ -15,6 +15,10 @@ classdef KGMockAPIClientExampleTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function setupTest(testCase)
+            % Each test starts with no recorded KG values, so an Update
+            % sends every property set (see omkg.internal.ReadValueRecord).
+            omkg.internal.ReadValueRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
             testCase.MockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
             testCase.MockClient.setupDefaultResponses();
         end
