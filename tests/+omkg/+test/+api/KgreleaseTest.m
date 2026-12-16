@@ -1,0 +1,106 @@
+classdef KgreleaseTest < matlab.unittest.TestCase
+% KgreleaseTest - Unit tests for kgrelease and kgreleasestatus
+
+    properties (Constant)
+        UUID1 = "12345678-1234-5678-9012-123456789012"
+        UUID2 = "87654321-4321-8765-2109-876543210987"
+    end
+
+    properties
+        Client omkg.test.helper.mock.KGIntancesAPIMockClient
+    end
+
+    methods (TestClassSetup)
+        function setupOnce(testCase)
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
+        end
+    end
+
+    methods (TestMethodSetup)
+        function createClient(testCase)
+            testCase.Client = omkg.test.helper.mock.KGIntancesAPIMockClient();
+        end
+    end
+
+    methods (Test)
+        function testReleaseSendsOneRequestPerIdentifier(testCase)
+            kgrelease([testCase.UUID1, testCase.UUID2], Client=testCase.Client);
+
+            calls = testCase.Client.getCallsFor("releaseInstance");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2]);
+        end
+
+        function testReleaseTakesInstancesAndKgIris(testCase)
+            person = openminds.core.Person(id=testCase.kgIri(testCase.UUID1));
+            kgrelease(person, Client=testCase.Client);
+            kgrelease(testCase.kgIri(testCase.UUID2), Client=testCase.Client);
+            kgrelease({person}, Client=testCase.Client);
+
+            calls = testCase.Client.getCallsFor("releaseInstance");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2, testCase.UUID1]);
+        end
+
+        function testReleasePassesTheServer(testCase)
+            kgrelease(testCase.UUID1, Server="prod", Client=testCase.Client);
+
+            testCase.verifyTrue(testCase.Client.wasCalledWithOption( ...
+                "releaseInstance", "Server", ebrains.kg.enum.KGServer("prod")));
+        end
+
+        function testReleaseRefusesAnInstanceWithoutKgIdentifier(testCase)
+            % A new instance has a blank node identifier, "_:<uuid>".
+            person = openminds.core.Person(givenName="Jane");
+
+            testCase.verifyError(@() kgrelease(person, Client=testCase.Client), ...
+                "OMKG:validator:InvalidUUID");
+            testCase.verifyEqual(testCase.Client.getCallCount("releaseInstance"), 0);
+        end
+
+        function testReleaseErrorStopsAtTheFailedInstance(testCase)
+            testCase.Client.setError("releaseInstance", ...
+                MException("EBRAINS:KG_API:releaseInstance:Forbidden", "Forbidden"));
+
+            testCase.verifyError( ...
+                @() kgrelease([testCase.UUID1, testCase.UUID2], Client=testCase.Client), ...
+                "EBRAINS:KG_API:releaseInstance:Forbidden");
+            testCase.verifyEqual(testCase.Client.getCallCount("releaseInstance"), 1);
+        end
+
+        function testStatusIsOneStringPerInstance(testCase)
+            testCase.Client.ReleaseStatusResponses = ["RELEASED", "HAS_CHANGED"];
+
+            status = kgreleasestatus([testCase.UUID1; testCase.UUID2], Client=testCase.Client);
+
+            testCase.verifyEqual(status, ["RELEASED"; "HAS_CHANGED"]);
+            calls = testCase.Client.getCallsFor("getReleaseStatus");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2]);
+        end
+
+        function testStatusCoversOnlyTheInstanceItself(testCase)
+            kgreleasestatus(testCase.UUID1, Client=testCase.Client);
+
+            testCase.verifyTrue(testCase.Client.wasCalledWithRequiredParam( ...
+                "getReleaseStatus", "releaseTreeScope", ...
+                ebrains.kg.enum.ReleaseTreeScope("TOP_INSTANCE_ONLY")));
+        end
+
+        function testStatusOfInstances(testCase)
+            testCase.Client.ReleaseStatusResponses = "UNRELEASED";
+            people = [openminds.core.Person(id=testCase.kgIri(testCase.UUID1)), ...
+                openminds.core.Person(id=testCase.kgIri(testCase.UUID2))];
+
+            status = kgreleasestatus(people, Client=testCase.Client);
+
+            testCase.verifyEqual(status, ["UNRELEASED", "UNRELEASED"]);
+        end
+    end
+
+    methods (Static, Access = private)
+        function iri = kgIri(uuid)
+            iri = omkg.internal.constants.KgInstanceIRIPrefix + "/" + uuid;
+        end
+    end
+end
