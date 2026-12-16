@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgsavequery` stores a query that `kgquery` runs; `kgmove` moves them to another space; `kgrelease` and `kgreleasestatus` release them and report their release status. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgsavequery` stores a query that `kgquery` runs. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release` and `omkg.curation.releaseStatus` release instances and report their release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -89,13 +89,13 @@ kgdelete(someInstance)
 
 Release instances and read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`):
 ```matlab
-kgrelease(someInstance)
-kgreleasestatus(someInstance)
+omkg.curation.release(someInstance)
+omkg.curation.releaseStatus(someInstance)
 ```
 
 Move instances to another space before they are released; they keep their KG identifiers:
 ```matlab
-kgmove(someInstance, "collab-my-collab")
+omkg.curation.move(someInstance, "collab-my-collab")
 ```
 
 Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:

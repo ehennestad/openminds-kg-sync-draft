@@ -1,9 +1,9 @@
-function kgrelease(target, options)
-% KGRELEASE Release instances in the EBRAINS Knowledge Graph
+function release(target, options)
+% release - Release instances in the EBRAINS Knowledge Graph
 %
 % Syntax:
-%   kgrelease(target)
-%   kgrelease(target, Name, Value)
+%   omkg.curation.release(target)
+%   omkg.curation.release(target, Name, Value)
 %
 % Description:
 %   Releases each instance: its current version becomes the version that
@@ -34,10 +34,10 @@ function kgrelease(target, options)
 %
 % Example:
 %   dataset = kgpull(datasetIdentifier);
-%   kgrelease(dataset)
-%   kgreleasestatus(dataset)   % "RELEASED"
+%   omkg.curation.release(dataset)
+%   omkg.curation.releaseStatus(dataset)   % "RELEASED"
 %
-% See also: kgreleasestatus, kgmove, kgpull, kgsave, kgdelete
+% See also: omkg.curation.releaseStatus, omkg.curation.move, kgpull, kgsave, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
