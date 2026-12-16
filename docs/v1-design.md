@@ -83,7 +83,7 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | --- | --- |
 | `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
 | `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
-| `OMKG:kglist:InvalidFilter` | A `Filter` value cannot be matched in a KG query: an empty value, a linked instance without a KG identifier, or an embedded instance without identifying values. |
+| `OMKG:Filter:InvalidFilter` | A `Filter` value of `kglist` or `kgcount` cannot be matched in a KG query: an empty value, a linked instance without a KG identifier, or an embedded instance without identifying values. |
 | `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
