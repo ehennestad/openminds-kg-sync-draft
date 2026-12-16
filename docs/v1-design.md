@@ -1,0 +1,180 @@
+# openMINDS KG Sync v1: design
+
+This document fixes what version 1.0.0 of openMINDS KG Sync promises, how its read and save paths work, what changed from v0.x, and how it compares with [fairgraph](https://github.com/HumanBrainProject/fairgraph), the Python library for the same Knowledge Graph (KG).
+
+## What v1 means
+
+v1 is reached when three things hold:
+
+1. **Stable API.** The functions, options, preferences, error identifiers and types listed under [Public API](#public-api) keep their names and meaning until v2. Everything under `omkg.internal` can change in any release.
+2. **Performant.** Reading scales with the number of nodes, not requests: `kgpull` makes one bulk request per link level, `kglist` one request per page. Numbers are under [Replay and benchmark](#replay-and-benchmark).
+3. **Free of known bugs.** Every known failure on real KG data is fixed or listed under [Open questions](#open-questions) with its owner.
+
+## Requirements
+
+- openMINDS_MATLAB v1 (developed on `main` of `ehennestad/openMINDS_MATLAB`; see `requirements.txt`).
+- EBRAINS-MATLAB (`ebrains.kg.api.InstancesClient`, `ebrains.kg.api.QueriesClient`) for HTTP and authentication.
+- The openMINDS model version the KG uses, selected with `openminds.selectModelVersion`. The `KgOpenMINDSVersion` preference names it (default 4, i.e. `"v4.0"`); every public function calls `omkg.internal.checkEnvironment`, which errors with `OMKG:checkEnvironment:OpenMindsVersionMismatch` when another version is active.
+
+## Public API
+
+### Functions
+
+| Function | Purpose |
+| --- | --- |
+| `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). |
+| `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type. |
+| `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. |
+| `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
+| `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
+| `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |
+| `omkg.startup`, `omkg.toolboxdir`, `omkg.toolboxversion` | Set up the path; locate the toolbox; report its version. |
+| `omkg.enum.SaveMode` | `Update` or `Replace`, the `SaveMode` of `kgsave`. |
+
+### Options
+
+| Function | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| `kgpull` | `NumLinksToResolve` | `0` | Link levels to download; links beyond stay references. |
+| | `Stage` | `["RELEASED", "IN_PROGRESS"]` | Stages to look in, in order of preference. |
+| | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
+| `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
+| | `Stage` | `"RELEASED"` | One stage. |
+| | `FilterProperty`, `FilterValue` | none | List only instances whose property holds the value. |
+| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
+| | `Server`, `Client` | preference, new client | |
+| `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
+| | `SaveMode` | `Update` | `Update` sends the set properties and never clears a KG value; `Replace` sends the whole instance. |
+| | `NewInstanceSaveMode` | `NewInstanceSaveMode` preference | `"match"` or `"create"`, see [Save path](#save-path). |
+| | `Client`, `QueryClient`, `Verbose` | new clients, `true` | |
+| `kgdelete` | `Server`, `Client`, `Verbose` | preference, new client, `true` | |
+
+All option and preference names are PascalCase.
+
+### Preferences
+
+| Preference | Default | Meaning |
+| --- | --- | --- |
+| `DefaultServer` | `"preprod"` | KG server used when a call names none. |
+| `DefaultSpace` | `"myspace"` | KG space for `kglist` and for new instances. |
+| `KgOpenMINDSVersion` | `4` | Major openMINDS version the KG uses. |
+| `ControlledInstanceCacheFolder` | `""` (the `omkg` folder under `userpath`) | Folder of the controlled instance lookup file. |
+| `NewInstanceSaveMode` | `"match"` | Default of the `kgsave` option of the same name. |
+
+Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
+
+### Errors
+
+| Identifier | Raised when |
+| --- | --- |
+| `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
+| `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
+| `OMKG:kglist:FilterIncomplete` | Only one of `FilterProperty` and `FilterValue` is given. |
+| `OMKG:kgsave:SaveFailed` | Saving an instance failed; the KG or client error is `ME.cause{1}`. |
+| `OMKG:KGMetadataStore:AmbiguousMatch` | `"match"` found several KG instances with the same identifying values (as the cause of `SaveFailed`). |
+| `OMKG:KGMetadataStore:ReplaceWouldDeleteValues` | `SaveMode` `Replace` would delete KG values that were left out when the instance was read. Raised before anything is written. |
+
+Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value changed or dropped to fit openMINDS. openMINDS_MATLAB's `openMINDS:Deserializer:UnreadableNodes` lists nodes that could not be read.
+
+## Read path
+
+`kgpull` and `kglist` share one pipeline:
+
+1. **Download.** `kglist` asks for one page (`InstancesClient.listInstances`). `kgpull` calls `omkg.internal.kg.downloadGraph`: one bulk request (`getInstancesBulk`) for the requested nodes, then one per link level up to `NumLinksToResolve`. Only links to KG IRIs are followed.
+2. **Library instances.** A link on a property that accepts a type with library instances (`openminds.internal.listControlledInstances`: species, units, licenses, brain atlas versions, ...) is looked up in `omkg.internal.ControlledInstanceCache`, a file that maps KG IRIs to openMINDS IRIs. Unknown ones are downloaded once, in the same bulk request style, and recorded. Such a link is read as the matching instance of the local openMINDS library.
+3. **Prepare.** `omkg.internal.KGDeserializer.parseToStructs` turns each KG node into the struct openMINDS reads: KG field names become property names, KG bookkeeping fields are removed (`omkg.internal.kg.simplifyNode`), properties stored under pre-v4 names are moved (`resources/defaults/legacy_property_names.json`), and values in a form openMINDS does not accept are changed when the meaning is clear (a number or KG UUID written as text, a timestamp in a date-only property) and dropped otherwise.
+4. **Build.** openMINDS_MATLAB's `openminds.base.Deserializer` builds one instance per node and wires links between the nodes of the read; links to nodes outside the read stay references. It runs in openMINDS_MATLAB's reading scope, which records list-rule violations in `SchemaViolations` instead of failing the node.
+5. **Report.** One `OMKG:KGDeserializer:ChangedValues` warning per read. The paths of the values left out are written to `omkg.internal.DroppedValueLog`, which the save path reads.
+
+## Save path
+
+`kgsave` builds an `omkg.internal.KGMetadataStore` and calls `save` on each instance. For one instance:
+
+1. Linked instances are saved first, the same way; their KG IRIs are written back to them, so the parent's payload links to them. Library instances are not saved: the link goes out with the openMINDS IRI, which the KG resolves against the `schema:identifier` of its controlled instances.
+2. Embedded instances are written inside the parent's payload (`omkg.internal.KGSerializer`, expanded property names, empty properties left out).
+3. An instance with a KG IRI is updated (`SaveMode` `Update`, partial payload) or replaced (`Replace`).
+4. An instance without one (a blank node `_:<uuid>`) is matched or created, by `NewInstanceSaveMode`:
+   - `"match"`: one existence query (`QueriesClient.runDynamicQuery`, stage `IN_PROGRESS`) for a KG instance of the same type whose identifying properties hold the same values. The identifying properties per type are fairgraph's `existence_query_properties` for openMINDS v4, in `resources/defaults/identifying_properties.json` (written by `tools/scripts/generate_identifying_properties.py`, which records the fairgraph commit). One match is saved to with `SaveMode`; none is created; several raise `AmbiguousMatch`. An instance whose query cannot be built (no identifying properties for its type, an empty identifying value) is created. Within one `kgsave` call, a second instance with the same identifying values is matched to the one just created, since the KG's query endpoint does not list a new instance at once.
+   - `"create"`: always create.
+   A created instance keeps the UUID of its blank node identifier as KG UUID.
+5. With `SaveMode` `Replace`, `KGMetadataStore.assertReplaceKeepsValues` first walks every instance the call would write and refuses, before any write, if `DroppedValueLog` lists values that the read of one of them left out.
+
+Instances are saved in array order and nothing is rolled back: after an error, the instances before the failed one stay saved.
+
+## Changes from v0.x
+
+| v0.x | v1 |
+| --- | --- |
+| `kgpull(identifier)`, one identifier | `kgpull(identifiers)`, a string array, one bulk request |
+| `kglist(type, filterProperty=, filterValue=, from=, size=, space=, stage=)` | `FilterProperty`, `FilterValue`, `From`, `Size`, `Space`, `Stage` |
+| `kgsave(..., space=)` | `Space` |
+| `kgsave(..., MetadataStore=store)` | removed; every setting is a `kgsave` option |
+| new instances always created | `NewInstanceSaveMode`, default `"match"`; pass `"create"` for the old behaviour |
+| `SaveMode="Replace"` always allowed | refused when the read left values out |
+| `omkg.util.*`, `omkg.validator.*`, `omkg.constants` | `omkg.internal.util.*`, `omkg.internal.validator.*`, `omkg.internal.constants` (internal) |
+| `omkg.sync.downloadMetadata` | removed; use `kgpull` |
+| preference `ControlledInstanceIdentity` | removed; links to library instances are always read from the library |
+| preferences in `OMKGToolboxPreferences.mat` | `OMKGPreferences.mat`; earlier values are not read, so preferences return to their defaults once |
+| openMINDS_MATLAB v0.12 / v0.13 from File Exchange | openMINDS_MATLAB v1 |
+
+## Replay and benchmark
+
+`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main`, model v4.0, MATLAB R2026a, on a laptop:
+
+| Read | Result | Time |
+| --- | --- | --- |
+| Load the recording | 2,102 nodes | 2.2 s |
+| `kglist`, one page per type | 2,024 of 2,102 nodes read | 84.5 s (about 40 ms per node) |
+| `kgpull` of all nodes in one call | error, nothing returned | 134 s until the error |
+
+Nodes `kglist` did not read, by cause:
+
+| Nodes | Cause | Where |
+| --- | --- | --- |
+| 36 | A link list shorter than the schema's minimum (Setup.hasPart, Project.hasPart) raises during link wiring | openMINDS_MATLAB: link wiring assigns outside a validation frame, so the reading scope does not apply |
+| 19 | A link list with a repeated item (ParcellationTerminology.hasEntity) | same |
+| 20 | WorkflowRecipeVersion: two nodes holding a reference to the same unread node, one through a mixed-type list, one through a single-type property; wiring assigns the mixed-type reference to the single-type property and the whole page fails | openMINDS_MATLAB link wiring |
+| 2 | Types not in openMINDS v4 (Phenotype, StimulusType) | by design |
+| 1 | A GRID IRI in the `www.` form, which the v4 GRIDID pattern rejects | openMINDS schema pattern |
+
+The `kgpull` error is the first cause: one node that fails during link wiring ends the call. Profiling `kglist` (120 nodes, 6 types) puts about 84 % of the time in openMINDS_MATLAB (`StructAdapter.fromStruct`, the `Node` constructor and its property listeners, link wiring, `mustBeListOfUniqueItems`) and about 16 % in `KGDeserializer` preparation. About 10 `Node` objects are built per listed node (references, embedded values, controlled terms). A v0.x baseline on the same recording was not run.
+
+## fairgraph parity
+
+fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` and `fairgraph/client.py`. Issue numbers refer to [ehennestad/openminds-kg-sync](https://github.com/ehennestad/openminds-kg-sync/issues).
+
+| Capability | fairgraph | openMINDS KG Sync | Status |
+| --- | --- | --- | --- |
+| Read by id | `KGObject.from_id`, `from_uuid`, `from_uri` | `kgpull` | done |
+| Read several at once | per id | `kgpull(identifiers)`, one bulk request | done |
+| Follow links | `follow_links` | `NumLinksToResolve` | done |
+| Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, `kglist` one stage) | partial: no session-wide read or curation mode (#52) |
+| Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
+| Embedded and mixed-type values | yes | yes | done |
+| List with filters | `list(**filters)`, several filters | `kglist`, one `FilterProperty` | partial |
+| Count | `count` | none | missing |
+| Look up by name | `by_name` | none | missing |
+| Existence check before create | `exists`, `existence_query_properties`, `existence_match` | `NewInstanceSaveMode="match"`, same properties, equals only | done; no cache across calls, no `"contains"` |
+| Create and update | `save` | `kgsave` | done |
+| Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read | done |
+| Send only changed values | `modified_data` in `save` | the whole set of set properties | missing (#9) |
+| Delete | `delete` | `kgdelete` | done |
+| Reverse (incoming) links | reverse properties, `with_reverse_properties` | none | missing (incoming links block) |
+| Stored queries | `KGClient.store_query`, `retrieve_query`, `KGQuery` | none (`QueriesClient` has the endpoints) | missing (`kgquery`) |
+| Generated queries | `generate_query` | existence queries only (`omkg.internal.kg.buildExistenceQuery`) | partial (#11) |
+| Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | none | missing (#12) |
+| Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | JSON space table | missing (#19, #12) |
+| Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
+| Activity log, dry run | `ActivityLog` in `save` | `PayloadLogFolder` (not exposed) | missing (#10, #18) |
+| Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection` holds results; `KGMetadataStore.load` not implemented | missing |
+
+## Open questions
+
+1. **Link wiring in openMINDS_MATLAB raises for the whole read** (the 75 nodes and the `kgpull` error above). The fix belongs in openMINDS_MATLAB: the reading scope should cover link wiring, and a mixed-type reference must not be reused for a single-type property. kg-sync adds no workaround.
+2. **Speed.** 40 ms per node, mostly in openMINDS_MATLAB instance construction. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
+3. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
+4. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
+5. **openMINDS_MATLAB should read leniently by default** for documents it did not write, so that kg-sync need not open the reading scope itself.
+6. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
+7. **`DroppedValueLog` is per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked.
+8. **`Replace` on a matched instance.** With `"match"`, a local instance never read from the KG can be saved with `Replace` onto a KG instance and clear its values. Whether to refuse `Replace` for matched instances is open.
