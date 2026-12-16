@@ -173,12 +173,12 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Read by id | `KGObject.from_id`, `from_uuid`, `from_uri` | `kgpull` | done |
 | Read several at once | per id | `kgpull(identifiers)`, one bulk request | done |
 | Follow links | `follow_links` | `NumLinksToResolve` | done |
-| Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, draft first; `kglist` and `kgquery` one stage, `"RELEASED"`) | partial: no session-wide read or curation mode (#52) |
+| Release status | `release_status` / `scope` per call | `Stage` per call (`kgpull` a preference order, draft first; `kglist`, `kgcount` and `kgquery` one stage, `"RELEASED"`) | done per call, no session-wide mode (see [Release status per call](#release-status-per-call)); `kglist` and `kgquery` have no counterpart of `"any"`, which merges both stages |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
 | List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |
-| Count | `count` | `kgcount(type, Space=, Stage=, Filter=)` | done; with `Filter` the matches are counted page by page, because `QueriesClient.runDynamicQuery` does not return the total |
-| Look up by name | `by_name` | none | missing |
+| Count | `count` | `kgcount(type, Space=, Stage=, Filter=)` | done; with `Filter` the matches are counted 1000 per request, so N matches take ceil(N/1000) + 1 requests, because `QueriesClient.runDynamicQuery` does not return the total the KG reports |
+| Look up by name | `by_name` | `kglist` with `Filter` on the name property, such as `kglist("Dataset", Filter=struct("fullName", "My dataset"))` | done via `kglist` `Filter`; equals ignoring case only, no `"contains"` or `"within"` |
 | Existence check before create | `exists`, `existence_query_properties`, `existence_match` | `NewInstanceSaveMode="match"`, same properties, equals only | done; no cache across calls, no `"contains"` |
 | Create and update | `save` | `kgsave` | done |
 | Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read and onto a matched instance | done |
@@ -187,12 +187,20 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
 | Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
-| Generated queries | `generate_query` | existence queries only (`omkg.internal.kg.buildExistenceQuery`) | partial (#11) |
+| Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | partial (#11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `kgrelease`, `kgreleasestatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgmove(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
+
+### Release status per call
+
+fairgraph has no session-wide stage either: each read takes `release_status`, defaulting to `"released"`. kg-sync takes `Stage` per call too, and does not add the read and curation modes #52 proposes, because the problems #52 lists are handled per call:
+
+- `kgpull` reads the draft first, then the released version (`Stage` default `["IN_PROGRESS", "RELEASED"]`). A pull, edit and save starts from the latest edits, and a user who cannot read the draft gets the released version.
+- `omkg.internal.KGResolver`, the resolver openMINDS_MATLAB calls for links, resolves with `kgpull` and its default `Stage`, so lazily resolved links use the same stages as `kgpull`.
+- `kgsave` with `Update` sends only the properties changed since the read, so saving back a released copy does not revert draft values of other properties. This is fairgraph's approach (`modified_data`). The read mode of #52 blocked `kgsave` and `kgdelete` to prevent exactly that revert, so it is not added.
 
 ## Decisions
 

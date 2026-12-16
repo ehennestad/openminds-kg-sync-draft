@@ -45,6 +45,11 @@ List only the instances whose properties hold given values (text is compared ign
 does = kglist("Person", Space="common", Filter=struct("familyName", "Doe"))
 ```
 
+Look up instances by name with a `Filter` on the type's name property:
+```matlab
+datasets = kglist("Dataset", Filter=struct("fullName", "My dataset"))
+```
+
 Count the instances, with the same `Space`, `Stage` and `Filter` options:
 ```matlab
 numDoes = kgcount("Person", Space="common", Filter=struct("familyName", "Doe"))
