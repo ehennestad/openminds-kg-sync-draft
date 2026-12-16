@@ -30,13 +30,12 @@ classdef KGResolverTest < matlab.unittest.TestCase
         end
 
         function seedControlledInstanceCache(testCase)
-            % The resolver consults the controlled instance cache under the
-            % "openminds" identity policy. Seed a temporary one with the
+            % The resolver consults the controlled instance cache. Seed a
+            % temporary one with the
             % controlled instance these tests use, isolating the user's
             % real preferences and cache.
             import matlab.unittest.fixtures.TemporaryFolderFixture
             testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             tempFolder = testCase.applyFixture(TemporaryFolderFixture);
             cache = omkg.internal.ControlledInstanceCache.instance(...
                 'Reset', true, 'File', fullfile(tempFolder.Folder, "cache.json"));
@@ -172,27 +171,10 @@ classdef KGResolverTest < matlab.unittest.TestCase
                 'The traversal should mark the populated node as resolved')
         end
 
-        function testUnderKgIdentityPolicyControlledInstanceIsDownloaded(testCase)
-            % Under "kg" identity the cache is not consulted, so a controlled
-            % instance reference is downloaded like any other node and keeps
-            % its Knowledge Graph identifier.
-            omkg.setpref("ControlledInstanceIdentity", "kg");
-            testCase.MockClient.setInstanceResponse(testCase.createSpeciesKgNode());
-            resolver = testCase.createResolver();
-            speciesStub = openminds.controlledterms.Species('id', testCase.ControlledIri, 'IsReference', true);
-
-            resolved = resolver.resolveNode(speciesStub);
-
-            testCase.verifyEqual(string(resolved.id), testCase.ControlledIri, ...
-                'The reference identifier must be kept')
-            testCase.verifyEqual(resolved.name, "Mus musculus")
-            testCase.verifyEqual(testCase.MockClient.getCallCount('getInstance'), 1)
-        end
-
         function testControlledInstanceMissingFromLibraryIsDownloaded(testCase)
             % The cache can know a controlled instance the local library
             % does not hold: the KG has terms openMINDS has not released.
-            % convertKgNode leaves such a link a reference to be resolved by
+            % The deserializer leaves such a link a reference to be resolved by
             % download, and the resolver must do that rather than fill the
             % reference from a library instance that does not exist, which
             % would leave it empty and marked resolved.

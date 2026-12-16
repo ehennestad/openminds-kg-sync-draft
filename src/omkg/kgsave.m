@@ -17,7 +17,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 %
 %   kgOptions - Knowledge Graph options (optional)
 %       Fields:
-%         - space: Target space for new instances (default: from preferences)
+%         - Space: Target space for new instances (default: from preferences)
 %         - Server: KG server to use (default: from preferences)
 %
 %   options - Additional options (optional)
@@ -59,7 +59,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
 
     arguments
         openmindsInstance (1,:) openminds.Node
-        kgOptions.space (1,1) string = omkg.getpref("DefaultSpace")
+        kgOptions.Space (1,1) string = omkg.getpref("DefaultSpace")
         kgOptions.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
         options.SaveMode (1,1) omkg.enum.SaveMode = omkg.enum.SaveMode.Update
@@ -83,7 +83,7 @@ function ids = kgsave(openmindsInstance, kgOptions, options)
             'Serializer', serializer, ...
             'InstanceClient', options.Client, ...
             'DefaultServer', kgOptions.Server, ...
-            'DefaultSpace', kgOptions.space, ...
+            'DefaultSpace', kgOptions.Space, ...
             'SaveMode', options.SaveMode, ...
             'Verbose', options.Verbose);
     else

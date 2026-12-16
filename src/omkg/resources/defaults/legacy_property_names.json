@@ -1,0 +1,19 @@
+{
+  "_comment": "Properties the Knowledge Graph stores under a name from before openMINDS v4, keyed by openMINDS class short name, each mapping the legacy name to the v4.0 property its value belongs to. Each entry is backed by an observed Knowledge Graph payload and the v4.0 schema. The legacy value is moved to the current name when the node lacks the current name or holds an empty value under it. When the current name holds a value, that value is kept and the legacy copy is dropped.",
+  "Contribution": {"contributionType": "type"},
+  "DeviceType": {"prefferedOntologyIdentifier": "preferredOntologyIdentifier"},
+  "FileRepository": {"repositoryType": "type"},
+  "HardwareSystem": {"version": "versionIdentifier"},
+  "LearningResource": {"learningResourceType": "type", "timeRequired": "requiredTime"},
+  "LivePaperSection": {"sectionType": "type"},
+  "LivePaperVersion": {"lastModified": "modificationDate"},
+  "ModelValidation": {"startedAtTime": "startTime"},
+  "Periodical": {"fullName": "name", "shortName": "abbreviation"},
+  "ProgrammingLanguage": {"ontologyIdentifier": "preferredOntologyIdentifier"},
+  "Project": {"hasResearchProducts": "hasPart"},
+  "ProtocolExecution": {"name": "lookupLabel"},
+  "ScholarlyArticle": {"datePublished": "publicationDate"},
+  "ServiceLink": {"name": "displayLabel"},
+  "SubjectGroup": {"quantity": "numberOfSubjects"},
+  "TissueSampleCollection": {"quantity": "numberOfTissueSamples"}
+}

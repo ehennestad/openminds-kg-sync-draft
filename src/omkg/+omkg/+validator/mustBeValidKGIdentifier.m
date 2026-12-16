@@ -4,20 +4,14 @@ function mustBeValidKGIdentifier(identifier)
 % Supports Knowledge Graph identifiers of the form:
 %   <KgInstanceIRIPrefix><uuid> or just <uuid>.
 %
-% Throws an error if the identifier is not valid.
+% identifier may be a string array; each element is checked. Throws an
+% error for the first one that is not valid.
 
     arguments
-        identifier (1,1) string
+        identifier string
     end
 
-    % If identifier starts with the KG instance prefix, strip it
-    if startsWith(identifier, omkg.constants.KgInstanceIRIPrefix)
-        identifier = omkg.util.getIdentifierUUID(identifier);
-    end
-
-    try
-        omkg.validator.mustBeValidUUID(identifier)
-    catch ME
-       rethrow(ME)
+    for i = 1:numel(identifier)
+        omkg.validator.mustBeValidUUID(omkg.util.getIdentifierUUID(identifier(i)))
     end
 end

@@ -11,19 +11,19 @@ classdef KgOpenMindsVersionFixture < matlab.unittest.fixtures.Fixture
 %   Usage:
 %       testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
 %
-%   See also matlab.unittest.fixtures.Fixture, openminds.version
+%   See also matlab.unittest.fixtures.Fixture, openminds.selectModelVersion
 
     methods
         function setup(fixture)
             modelVersion = sprintf("v%d.0", omkg.getpref("KgOpenMINDSVersion"));
-            previousVersion = openminds.version();
+            previousVersion = string(openminds.getModelVersion());
 
-            if strcmp(previousVersion, modelVersion)
+            if previousVersion == modelVersion
                 fixture.SetupDescription = sprintf(...
                     'openMINDS model version %s was already active.', modelVersion);
             else
-                fixture.addTeardown(@openminds.version, previousVersion);
-                openminds.version(modelVersion);
+                fixture.addTeardown(@openminds.selectModelVersion, previousVersion);
+                openminds.selectModelVersion(modelVersion);
 
                 fixture.SetupDescription = sprintf(...
                     'Selected openMINDS model version %s.', modelVersion);

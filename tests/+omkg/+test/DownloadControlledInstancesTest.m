@@ -35,23 +35,10 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function testErrorsUnderKgIdentityPolicy(testCase)
-            % Under "kg" identity the lookup is never consulted, so there is
-            % nothing to fill and the download is refused up front.
-            omkg.setpref("ControlledInstanceIdentity", "kg");
-
-            testCase.verifyError(...
-                @() omkg.downloadControlledInstances('Client', testCase.MockClient, 'Verbose', false), ...
-                'OMKG:DownloadControlledInstances:CacheDisabled')
-            testCase.verifyEqual(testCase.MockClient.getCallCount('listInstances'), 0, ...
-                'Nothing should be downloaded when there is no lookup to fill')
-        end
-
         function testRequestsOnlyControlledTermTypes(testCase)
             % The types come from openminds.enum.Types, not from the KG, so
             % other types held in the same KG space (atlas annotations,
             % thousands of them) are never requested.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, 'Verbose', false);
 
@@ -68,7 +55,6 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
         end
 
         function testRequestsArePaged(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, ...
                 'Verbose', false, 'PageSize', 250);
@@ -82,7 +68,6 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
         function testPagingContinuesUntilAnEmptyPage(testCase)
             % The client hands back only the data of a page, not a total,
             % so the listing has to run until a page is empty.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             testCase.MockClient.setPagedListResponse(testCase.createSpeciesKgNodes(3));
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, ...
@@ -99,7 +84,6 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
             % A server may cap the page size below what was asked for. A
             % page shorter than requested is then not the last one, and the
             % offset has to advance by what the page actually held.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             testCase.MockClient.setPagedListResponse(testCase.createSpeciesKgNodes(3), 'PageSizeCap', 1);
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, ...
@@ -112,7 +96,6 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
         end
 
         function testRequestsGoToTheGivenServer(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, ...
                 'Verbose', false, 'Server', "preprod");
@@ -122,7 +105,6 @@ classdef DownloadControlledInstancesTest < matlab.unittest.TestCase
         end
 
         function testCachesTheOpenMindsIriOfEachInstance(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             node = testCase.createSpeciesKgNode();
 
             omkg.downloadControlledInstances('Client', testCase.MockClient, 'Verbose', false);

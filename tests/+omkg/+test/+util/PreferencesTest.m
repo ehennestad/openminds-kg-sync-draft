@@ -127,28 +127,6 @@ classdef PreferencesTest < matlab.unittest.TestCase
                 "KgOpenMINDSVersion should reject a version below 1");
         end
 
-        function testControlledInstanceIdentityDefaultsToOpenMinds(testCase)
-            % Controlled instances carry their openMINDS IRI by default:
-            % that is the portable identity, and what the toolbox has
-            % always intended.
-            policy = omkg.getpref("ControlledInstanceIdentity");
-
-            testCase.verifyClass(policy, 'string')
-            testCase.verifyEqual(policy, "openminds")
-        end
-
-        function testControlledInstanceIdentityAcceptsKg(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "kg");
-
-            testCase.verifyEqual(omkg.getpref("ControlledInstanceIdentity"), "kg")
-        end
-
-        function testControlledInstanceIdentityRejectsOtherValues(testCase)
-            testCase.verifyError(...
-                @() omkg.setpref("ControlledInstanceIdentity", "cache"), ...
-                'MATLAB:validators:mustBeMember')
-        end
-
         function testControlledInstanceCacheFolderDefaultsToEmpty(testCase)
             % Empty means "omkg under userpath", resolved at runtime rather
             % than baked into the stored default, since userpath can differ

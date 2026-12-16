@@ -8,15 +8,11 @@ classdef ControlledInstanceCache < handle
 %   openMINDS IRI before the parent is built, and this cache supplies it.
 %
 %   It is filled from the Knowledge Graph itself: every controlled instance
-%   node carries its openMINDS IRI in schema:identifier. downloadMetadata
-%   fetches the unknown controlled instance links of a node before
-%   converting it, so the lookup does not depend on what was seen before,
-%   and omkg.downloadControlledInstances fills it for every controlled
-%   term type in one go. Nothing ships with the toolbox.
-%
-%   Used only while the ControlledInstanceIdentity preference is
-%   "openminds". Under "kg" record and isKnown are no-ops, so callers need
-%   not branch on the policy.
+%   node carries its openMINDS IRI in schema:identifier.
+%   omkg.internal.kg.downloadGraph fetches the unknown controlled instance
+%   links of the nodes it downloads, so the lookup does not depend on what
+%   was seen before, and omkg.downloadControlledInstances fills it for
+%   every controlled term type in one go. Nothing ships with the toolbox.
 %
 %   Persisted as JSON in the folder named by the
 %   ControlledInstanceCacheFolder preference, or under userpath when that
@@ -92,15 +88,8 @@ classdef ControlledInstanceCache < handle
     end
 
     methods
-        function tf = isEnabled(~)
-            % isEnabled - Whether controlled instances take openMINDS identity
-            tf = omkg.getpref("ControlledInstanceIdentity") == "openminds";
-        end
-
         function tf = isKnown(obj, kgIRI)
             % isKnown - Whether the openMINDS IRI of each KG IRI is cached
-            %
-            %   Always false while the cache is disabled.
 
             arguments
                 obj (1,1) omkg.internal.ControlledInstanceCache
@@ -108,7 +97,7 @@ classdef ControlledInstanceCache < handle
             end
 
             kgIRI = reshape(kgIRI, 1, []);
-            if ~obj.isEnabled() || isempty(kgIRI)
+            if isempty(kgIRI)
                 tf = false(size(kgIRI));
                 return
             end
@@ -145,10 +134,6 @@ classdef ControlledInstanceCache < handle
                 obj (1,1) omkg.internal.ControlledInstanceCache
                 kgIRI string
                 openMindsIRI string
-            end
-
-            if ~obj.isEnabled()
-                return
             end
 
             kgIRI = reshape(kgIRI, 1, []);

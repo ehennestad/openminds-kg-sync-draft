@@ -1,8 +1,7 @@
 classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
 % ControlledInstanceCacheTest - Unit tests for omkg.internal.ControlledInstanceCache
 %
-%   The cache follows the ControlledInstanceIdentity preference and lives
-%   in the user's own folder, so every test isolates the real preferences
+%   The cache lives in the user's own folder, so every test isolates the real preferences
 %   and points the singleton at a temporary file. The singleton is
 %   discarded on teardown so no later test inherits a temporary path.
 
@@ -26,32 +25,8 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
     end
 
-    methods (Test) % Under the "kg" identity policy
-        function testRecordIsANoOpWhileDisabled(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "kg");
-            cache = testCase.createCache();
-
-            cache.record(testCase.KgIri, testCase.OmIri);
-
-            testCase.verifyFalse(cache.isKnown(testCase.KgIri))
-            testCase.verifyFalse(isfile(testCase.CacheFile), ...
-                'Nothing should be written while the cache is off')
-        end
-
-        function testIsKnownIsFalseWhileDisabled(testCase)
-            % Even an entry that exists on disk is ignored while off
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
-            testCase.createCache().record(testCase.KgIri, testCase.OmIri);
-
-            omkg.setpref("ControlledInstanceIdentity", "kg");
-
-            testCase.verifyFalse(testCase.createCache().isKnown(testCase.KgIri))
-        end
-    end
-
-    methods (Test) % Enabled
+    methods (Test)
         function testRecordThenLookup(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
 
             cache.record(testCase.KgIri, testCase.OmIri);
@@ -61,7 +36,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testLookupOfUnknownIriErrors(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
 
             testCase.verifyError(@() cache.lookup("https://kg.ebrains.eu/api/instances/unknown"), ...
@@ -69,7 +43,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testIsKnownIsVectorised(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
             cache.record(testCase.KgIri, testCase.OmIri);
 
@@ -79,7 +52,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testEntriesSurviveANewInstance(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             testCase.createCache().record(testCase.KgIri, testCase.OmIri);
 
             reloaded = testCase.createCache();
@@ -89,7 +61,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testRecordingTheSameEntryAgainDoesNotRewriteTheFile(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
             cache.record(testCase.KgIri, testCase.OmIri);
             firstWrite = dir(testCase.CacheFile).datenum;
@@ -102,7 +73,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         function testRecordMixesNewAndKnownEntries(testCase)
             % A bulk record typically repeats entries already held next to
             % new ones, and may list the same key more than once.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
             cache.record(testCase.KgIri, testCase.OmIri);
             otherKg = "https://kg.ebrains.eu/api/instances/other";
@@ -116,7 +86,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testRecordUpdatesAChangedEntry(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
             cache.record(testCase.KgIri, testCase.OmIri);
             corrected = "https://openminds.om-i.org/instances/species/musMusculusCorrected";
@@ -129,7 +98,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         end
 
         function testClearForgetsEntriesAndRemovesFile(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             cache = testCase.createCache();
             cache.record(testCase.KgIri, testCase.OmIri);
 
@@ -142,7 +110,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
 
     methods (Test) % File format
         function testFileRecordsOpenMindsVersion(testCase)
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             omkg.setpref("KgOpenMINDSVersion", 4);
             testCase.createCache().record(testCase.KgIri, testCase.OmIri);
 
@@ -157,7 +124,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % The space and stage a fill requested are recorded for
             % provenance. Not the server: preprod mirrors prod, so a UUID
             % names the same instance regardless of which was queried.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             testCase.createCache().record(testCase.KgIri, testCase.OmIri);
 
             data = jsondecode(fileread(testCase.CacheFile));
@@ -170,7 +136,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % The three shapes found in the old shipped map: no openMINDS
             % identifier, a type path instead of an instance path, and a
             % slash inside the instance name. None can be resolved.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             omkg.setpref("KgOpenMINDSVersion", 4);
             data = struct(...
                 'schemaVersion', "1.0", ...
@@ -204,7 +169,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % those into one array before reading would throw; entries
             % must be read one at a time so a single bad one cannot take
             % the rest of the file down with it.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             omkg.setpref("KgOpenMINDSVersion", 4);
             json = sprintf(['{"schemaVersion":"1.0","openmindsVersion":"v4.0",', ...
                 '"kg":{"space":"controlled","stage":"RELEASED"},', ...
@@ -227,7 +191,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % one field set decode to a uniform struct array rather than a
             % cell array. A field missing from every entry must be caught
             % the same way.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             omkg.setpref("KgOpenMINDSVersion", 4);
             json = sprintf(['{"schemaVersion":"1.0","openmindsVersion":"v4.0",', ...
                 '"kg":{"space":"controlled","stage":"RELEASED"},', ...
@@ -246,7 +209,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
         function testFileBuiltForAnotherVersionIsIgnored(testCase)
             % An openMINDS IRI carries a version specific namespace, so a
             % cache built for one version must not be used under another.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             omkg.setpref("KgOpenMINDSVersion", 4);
             testCase.createCache().record(testCase.KgIri, testCase.OmIri);
 
@@ -300,7 +262,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % The singleton follows the preference rather than holding on to
             % the file it first loaded.
             import matlab.unittest.fixtures.TemporaryFolderFixture
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             folderA = testCase.applyFixture(TemporaryFolderFixture).Folder;
             folderB = testCase.applyFixture(TemporaryFolderFixture).Folder;
             cache = omkg.internal.ControlledInstanceCache.instance('Reset', true);
@@ -324,7 +285,6 @@ classdef ControlledInstanceCacheTest < matlab.unittest.TestCase
             % it. A path component that is an existing plain file can
             % never be treated as a folder, so mkdir/fopen fail here in a
             % way that does not depend on filesystem permissions.
-            omkg.setpref("ControlledInstanceIdentity", "openminds");
             blockingFile = [tempname, '.txt'];
             fid = fopen(blockingFile, 'w'); fclose(fid);
             testCase.addTeardown(@() delete(blockingFile));
