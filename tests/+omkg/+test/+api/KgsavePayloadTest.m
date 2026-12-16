@@ -1,12 +1,13 @@
 classdef KgsavePayloadTest < matlab.unittest.TestCase
-% KgsavePayloadTest - What kgsave sends for embedded values, library terms and mixed-type links
+% KgsavePayloadTest - What kgsave sends for embedded values, library terms, mixed-type and shared links
 %
 %   Embedded values are written inside the payload of the instance that
 %   holds them and are not created on their own. Library instances
 %   (controlled terms, units) are linked by their openMINDS IRI and not
 %   created. Linked instances, also those of a property that accepts
 %   several types, are created first, and the payload links to the KG IRI
-%   each was given. The KG client is the mock KGIntancesAPIMockClient,
+%   each was given. An instance reached more than once in one call is
+%   written once. The KG client is the mock KGIntancesAPIMockClient,
 %   which answers a create with the full KG IRI of the new instance.
 
     properties (Constant)
@@ -95,6 +96,33 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
                 testCase.LibraryPrefix + "species/musMusculus")
             testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "studiedState").x_id), ...
                 string(state.id))
+        end
+
+        function testLinkedInstanceIsWrittenOnce(testCase)
+            % The organization is saved through the person and again as
+            % an element of the input; it is written the first time only.
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe", ...
+                'affiliation', openminds.core.actors.Affiliation('memberOf', organization));
+
+            kgsave({person, organization}, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 2)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
+        end
+
+        function testSharedLinkIsWrittenOnce(testCase)
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+            people = [ ...
+                openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe", ...
+                    'affiliation', openminds.core.actors.Affiliation('memberOf', organization)), ...
+                openminds.core.actors.Person('givenName', "John", 'familyName', "Roe", ...
+                    'affiliation', openminds.core.actors.Affiliation('memberOf', organization))];
+
+            kgsave(people, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 3)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
         end
     end
 
