@@ -136,15 +136,15 @@ Instances are saved in array order and nothing is rolled back: after an error, t
 
 ## Replay and benchmark
 
-`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main` at 695a7a27, model v4.0, MATLAB R2026a, on a laptop, in a MATLAB session other work also used:
+`omkg.test.replay.KgRecordingReplayTest` and `tools/benchmarks/benchmarkKgRecording.m` read a recording of released KG responses (folder named by `OMKG_KG_RECORDING`; not kept in this repository). Run on 2026-12-16 with a recording of 169 types and 2,102 distinct nodes, openMINDS_MATLAB fork `main` at b9a2e8aa, model v4.0, MATLAB R2026a, on a laptop, in a MATLAB session other work also used:
 
 | Read | Result | Time |
 | --- | --- | --- |
 | Load the recording | 2,102 nodes | 2.0 s |
-| `kglist`, one page per type | 2,099 of 2,102 nodes read | 71.5 s (about 34 ms per node) |
-| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 81.3 s (about 39 ms per node) |
+| `kglist`, one page per type | 2,099 of 2,102 nodes read | 72.3 s (about 34 ms per node) |
+| `kgpull` of all nodes in one call | 2,099 of 2,102 nodes read | 112.8 s (about 54 ms per node) |
 
-Repeated runs of the one-call `kgpull` in the same session took between 81 s and 117 s, so differences below about 30 % are not resolved by these numbers.
+Runs of the one-call `kgpull` in the same session, on 695a7a27 and b9a2e8aa, took between 81 s and 117 s, so differences below about 40 % are not resolved by these numbers.
 
 Nodes not read, by cause. The test lists these three nodes in `ExpectedUnread` and fails on any other unread node, and on a listed node that starts to be read.
 
