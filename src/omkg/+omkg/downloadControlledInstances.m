@@ -30,9 +30,7 @@ function downloadControlledInstances(options)
 %   server that returns fewer instances than asked for is paged through
 %   completely.
 %
-%   Requires the ControlledInstanceIdentity preference to be "openminds",
-%   because the lookup is unused under "kg". Needs valid EBRAINS
-%   credentials.
+%   Needs valid EBRAINS credentials.
 %
 % See also: omkg.setpref, omkg.internal.ControlledInstanceCache
 
@@ -46,13 +44,6 @@ function downloadControlledInstances(options)
     omkg.internal.checkEnvironment()
 
     cache = omkg.internal.ControlledInstanceCache.instance();
-    if ~cache.isEnabled()
-        error('OMKG:DownloadControlledInstances:CacheDisabled', ...
-            ['Controlled instances keep their Knowledge Graph identity under the ', ...
-            'current policy, so there is no lookup to fill. Set ', ...
-            'omkg.setpref("ControlledInstanceIdentity", "openminds") to use one.'])
-    end
-
     typeIRIs = listControlledTermTypeIRIs();
     numTypes = numel(typeIRIs);
 

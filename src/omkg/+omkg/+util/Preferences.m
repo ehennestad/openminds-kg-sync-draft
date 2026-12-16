@@ -20,19 +20,10 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
 %                                       operations refuse to run unless
 %                                       the active openMINDS_MATLAB model
 %                                       version matches it; switch with
-%                                       openminds.version(N).
-%       ControlledInstanceIdentity (string) : Which identifier a controlled
-%                                       instance downloaded from the KG
-%                                       carries. "openminds" (default): its
-%                                       openMINDS IRI, looked up before its
-%                                       parent is converted and resolved
-%                                       from the local library. "kg": the
-%                                       KG UUID, resolved by download. Read
-%                                       fresh for every link; changing it
-%                                       mid-pull is not guarded against and
-%                                       would mix the two within one graph.
-%       ControlledInstanceCacheFolder (string) : Folder the lookup used in
-%                                       "openminds" mode is kept in. Empty
+%                                       openminds.selectModelVersion("vN.0").
+%       ControlledInstanceCacheFolder (string) : Folder the KG to openMINDS
+%                                       lookup of controlled instances is
+%                                       kept in. Empty
 %                                       (default) means the "omkg" folder
 %                                       under userpath.
 
@@ -40,8 +31,6 @@ classdef Preferences < matlab.mixin.CustomDisplay & handle
         DefaultServer (1,1) ebrains.kg.enum.KGServer = "preprod"
         DefaultSpace (1,1) string = "myspace"
         KgOpenMINDSVersion (1,1) double {mustBeInteger, mustBePositive} = 4
-        ControlledInstanceIdentity (1,1) string ...
-            {mustBeMember(ControlledInstanceIdentity, ["openminds", "kg"])} = "openminds"
         ControlledInstanceCacheFolder (1,1) string = ""
     end
 

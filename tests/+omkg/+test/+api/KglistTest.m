@@ -58,7 +58,7 @@ classdef KglistTest < matlab.unittest.TestCase
 
             testCase.verifyError(...
                 @() kglist(type, 'filterProperty', validProperty, 'Client', testCase.MockClient), ...
-                "OMKG:kglist:validator:FilterValueMissing");
+                "OMKG:kglist:FilterIncomplete");
         end
 
         function testFilterPropertyWithValue(testCase)

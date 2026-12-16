@@ -37,17 +37,17 @@ classdef CheckEnvironmentTest < matlab.unittest.TestCase
         end
 
         function testErrorsInsteadOfSwitchingVersion(testCase)
-            activeVersion = openminds.version();
+            activeVersion = string(openminds.getModelVersion());
             omkg.setpref("KgOpenMINDSVersion", omkg.getpref("KgOpenMINDSVersion") + 1);
 
             testCase.verifyError(@() omkg.internal.checkEnvironment(), ...
                 "OMKG:checkEnvironment:OpenMindsVersionMismatch")
-            testCase.verifyEqual(openminds.version(), activeVersion, ...
+            testCase.verifyEqual(string(openminds.getModelVersion()), activeVersion, ...
                 'checkEnvironment must not switch the openMINDS version')
         end
 
         function testErrorNamesBothVersionsAndTheSwitchCall(testCase)
-            activeVersion = openminds.version();
+            activeVersion = string(openminds.getModelVersion());
             pinnedVersion = omkg.getpref("KgOpenMINDSVersion") + 1;
             omkg.setpref("KgOpenMINDSVersion", pinnedVersion);
 
@@ -63,7 +63,7 @@ classdef CheckEnvironmentTest < matlab.unittest.TestCase
                 "OMKG:checkEnvironment:OpenMindsVersionMismatch")
             testCase.verifySubstring(checkError.message, sprintf("v%d.0", pinnedVersion))
             testCase.verifySubstring(checkError.message, activeVersion)
-            testCase.verifySubstring(checkError.message, sprintf("openminds.version(%d)", pinnedVersion))
+            testCase.verifySubstring(checkError.message, sprintf('openminds.selectModelVersion("v%d.0")', pinnedVersion))
             testCase.verifySubstring(checkError.message, "clear")
         end
     end

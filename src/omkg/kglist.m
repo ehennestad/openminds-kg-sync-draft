@@ -1,115 +1,121 @@
-function [instances, nextPageFcn] = kglist(type, kgOptions, options)
-% kglist - List instances for a specified type
+function [instances, nextPage] = kglist(type, options)
+% KGLIST List the instances of one openMINDS type in the EBRAINS Knowledge Graph
 %
 % Syntax:
 %   instances = kglist(type)
-%   [instances, nextPageFcn] = kglist(type, Name, Value)
+%   [instances, nextPage] = kglist(type, Name, Value)
+%
+% Description:
+%   Lists one page of the instances of the given type in a KG space and
+%   returns them as openMINDS instances. Their links are references.
+%
+%   Values the KG holds in a form openMINDS does not accept are changed or
+%   dropped, and nodes that cannot be read are left out, as for kgpull.
+%   Both are reported once per page.
+%
+% Input Arguments:
+%   type - The openMINDS type to list, such as "Person"
+%       Type: openminds.enum.Types
+%
+% Name-Value Arguments:
+%   Space - KG space to list from
+%       Type: string
+%       Default: the "DefaultSpace" preference. "auto" picks the space the
+%       space configuration names for the type.
+%
+%   Stage - Stage to list from: "RELEASED" (default) or "IN_PROGRESS"
+%
+%   FilterProperty, FilterValue - List only instances whose property
+%       FilterProperty (a property name of the type, such as "familyName")
+%       holds FilterValue. Give both or neither.
+%
+%   From - Offset of the first instance to list. Default: 0
+%
+%   Size - Most instances to list. Default: the KG's page size.
+%
+%   Server - KG server. Default: the "DefaultServer" preference.
+%
+%   Client - KG API client. Default: a new InstancesClient. Tests pass a
+%       mock client here.
 %
 % Output Arguments:
-%   instances   - Instances of the listed type
-%   nextPageFcn - Function handle that lists the next page with the same
-%                 options (space, stage, filter, server, client). The
-%                 offset advances by the number of instances this page
-%                 held, so a server that caps the page size is paged
-%                 through completely. Returns an empty array once the
-%                 listing is exhausted.
+%   instances - The instances on this page
+%       Type: array of the listed type; empty when the listing is exhausted
+%   nextPage - Function handle that lists the next page with the same
+%       options. The offset advances by the number of nodes the KG returned
+%       on this page, including any that could not be read, so a server
+%       that caps the page size is paged through completely.
 %
 % Example:
-%   [people, nextPage] = kglist("Person", "space", "common", "size", 20);
+%   [people, nextPage] = kglist("Person", Space="common", Size=20);
 %   while ~isempty(people)
 %       % ... process people ...
 %       [people, nextPage] = nextPage();
 %   end
+%
+% See also: kgpull, kgsave, kgdelete
 
     arguments
         type (1,1) openminds.enum.Types
-        % opts.searchByLabel          string - Deactivated - can not confirm how this works.
-        kgOptions.filterProperty  string {mustBePropertyOfType(kgOptions.filterProperty, type)}
-        kgOptions.filterValue     string
-        kgOptions.from            uint64
-        kgOptions.size            uint64
-        kgOptions.space (1,1) string = omkg.getpref("DefaultSpace")
-        kgOptions.stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
-        kgOptions.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
-        options.Client ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
+        options.Space (1,1) string = omkg.getpref("DefaultSpace")
+        options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
+        options.FilterProperty (1,1) string {mustBePropertyOfType(options.FilterProperty, type)}
+        options.FilterValue (1,1) string
+        options.From (1,1) uint64 = 0
+        options.Size (1,1) uint64
+        options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
+        options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
     end
 
     omkg.internal.checkEnvironment()
 
-    % Snapshot the request before filterProperty is expanded to its IRI,
-    % since the next page is requested through kglist again and its
-    % validator expects the plain property name.
-    pageRequest = kgOptions;
-    if ~isfield(pageRequest, "from")
-        pageRequest.from = uint64(0);
+    if isfield(options, "FilterProperty") ~= isfield(options, "FilterValue")
+        error("OMKG:kglist:FilterIncomplete", ...
+            "Give both FilterProperty and FilterValue, or neither.")
     end
 
-    if isfield(kgOptions, "filterProperty")
-        mustHaveFilterValue(kgOptions)
-        kgOptions.filterProperty = expandPropertyName(kgOptions.filterProperty);
+    space = options.Space;
+    if space == "auto"
+        space = omkg.util.resolveSpace(type);
     end
 
-    if kgOptions.space == "auto" % Autoresolve space for given type
-        kgOptions.space = omkg.util.resolveSpace(type);
+    request = {"stage", options.Stage, "space", space, "from", options.From, ...
+        "Server", options.Server};
+    if isfield(options, "Size")
+        request = [request, {"size", options.Size}];
+    end
+    if isfield(options, "FilterProperty")
+        request = [request, {"filterProperty", openminds.constant.PropertyIRIPrefix + options.FilterProperty, ...
+            "filterValue", options.FilterValue}];
     end
 
-    % Initialize outputs
-    instances = feval(sprintf('%s.empty', type.ClassName));
-    nextPageFcn = @() [];
+    kgNodes = options.Client.listInstances(type, request{:});
 
-    % Get instances from KG API Client
-    nvPairs = namedargs2cell(kgOptions);
-    data = options.Client.listInstances(type, nvPairs{:});
-
-    if isempty(data); return; end
-
-    % Post-process (convert to openMINDS type instances)
-    data = omkg.internal.conversion.normalizeJsonLdKeywords(data);
-    if ~iscell(data)
-        data = num2cell(data);
+    instances = feval(type.ClassName + ".empty");
+    nextPage = @() feval(type.ClassName + ".empty");
+    if isempty(kgNodes)
+        return
+    end
+    if ~iscell(kgNodes)
+        kgNodes = num2cell(kgNodes);
     end
 
-    numInstances = numel(data);
-    instances(numInstances) = feval( type.ClassName );
+    read = omkg.internal.KGDeserializer().deserialize(kgNodes);
+    isListedType = cellfun(@(instance) isa(instance, type.ClassName), read);
+    instances = [instances, read{isListedType}];
 
-    for i = 1:numInstances
-        try
-            instances(i) = omkg.internal.conversion.convertKgNode(data{i});
-        catch ME
-            warning('Could not create metadata for instance with id "%s" with following error: %s', data{i}.at_id, ME.message)
-        end
-    end
-
-    pageRequest.from = pageRequest.from + numInstances;
-    pageArgs = namedargs2cell(pageRequest);
-    clientArgs = namedargs2cell(options);
-    nextPageFcn = @() kglist(type, pageArgs{:}, clientArgs{:});
+    nextOptions = options;
+    nextOptions.From = options.From + numel(kgNodes);
+    nextArgs = namedargs2cell(nextOptions);
+    nextPage = @() kglist(type, nextArgs{:});
 end
 
 function mustBePropertyOfType(propertyName, type)
-    arguments
-        propertyName (1,1) string
-        type (1,1) openminds.enum.Types
-    end
-
-    instanceProps = string( properties( feval(type.ClassName) ) );
+    instanceProps = string(properties(feval(type.ClassName)));
     if ~ismember(propertyName, instanceProps)
-        instancePropsStr = strjoin("  - " + instanceProps, newline);
-        error(...
-            "OMKG:kglist:validator:InvalidPropertyName", ...
-            ['filterProperty "%s" is not a property of type "%s". ' ...
-            'Please provide one of the following property names ' ...
-            'instead:\n%s\n'], propertyName, string(type), instancePropsStr)
+        error("OMKG:kglist:validator:InvalidPropertyName", ...
+            ['FilterProperty "%s" is not a property of type "%s". ' ...
+            'Use one of these property names:\n%s\n'], propertyName, ...
+            string(type), strjoin("  - " + instanceProps, newline))
     end
-end
-
-function mustHaveFilterValue(kgOptions)
-    assert(isfield(kgOptions, "filterValue"), ...
-        "OMKG:kglist:validator:FilterValueMissing", ...
-        ['Please provide a corresponding filterValue for ', ...
-        'filterProperty "%s"'], kgOptions.filterProperty)
-end
-
-function expandedName = expandPropertyName(name)
-    expandedName = sprintf("%s%s", openminds.constant.PropertyIRIPrefix, name);
 end

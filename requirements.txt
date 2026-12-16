@@ -2,9 +2,7 @@
 # You can install these dependencies using MatBox:
 #   matbox.installRequirements(toolboxRootFolder)
 
-# https://github.com/openMetadataInitiative/openMINDS_MATLAB@v0.12.0
-# https://github.com/ehennestad/EBRAINS-MATLAB@v0.10.0
+# openMINDS_MATLAB v1 is developed on main of this fork and is not released yet
+https://github.com/ehennestad/openMINDS_MATLAB@main
 
-fex://134212-openminds-metadata-models-for-matlab
 fex://182284-ebrains-services-toolbox
-

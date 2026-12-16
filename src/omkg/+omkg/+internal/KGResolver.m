@@ -21,17 +21,13 @@ classdef KGResolver < openminds.interface.LinkResolver
 %   cases apart. Callers must use the returned value.
 %
 %   Controlled instances (e.g. controlled terms) exist both in the KG and in
-%   the local openMINDS instance library. These are resolved from the local
-%   library, without any download, when the ControlledInstanceIdentity
-%   preference is "openminds" and the controlled instance cache knows the
-%   reference. The reference keeps its Knowledge Graph identifier: the
-%   library instance's values are copied onto it. Under the "kg" policy a
-%   controlled instance is downloaded like any other node.
-%   The resolved node keeps the KG identifier of the reference, as the
-%   resolver contract requires; only the property values come from the
-%   library instance.
+%   the local openMINDS instance library. A reference to one that the
+%   controlled instance cache knows is resolved from the local library,
+%   without any download. The reference keeps its Knowledge Graph
+%   identifier, as the resolver contract requires; only the property values
+%   are copied from the library instance.
 %
-%   See also openminds.registerLinkResolver, omkg.sync.downloadMetadata
+%   See also openminds.registerLinkResolver, kgpull
 
     properties (Constant)
         IRIPrefix = omkg.constants.KgInstanceIRIPrefix + "/"
@@ -81,13 +77,10 @@ classdef KGResolver < openminds.interface.LinkResolver
             identifier = string(instance.id);
             cache = omkg.internal.ControlledInstanceCache.instance();
 
-            % Under the "openminds" identity policy a controlled instance
-            % the cache knows is populated from the local library. One the
-            % Knowledge Graph has but the library does not is downloaded
-            % like any other node, which is how convertKgNode left it:
-            % asking the library for it would yield an empty instance and
-            % a warning, not an error, and the reference would be marked
-            % resolved with nothing in it.
+            % A controlled instance the cache knows is populated from the
+            % local library. One the Knowledge Graph has but the library
+            % does not is downloaded like any other node: asking the
+            % library for it would yield nothing.
             isLibraryInstance = false;
             if cache.isKnown(identifier)
                 openMindsIdentifier = cache.lookup(identifier);
@@ -98,18 +91,16 @@ classdef KGResolver < openminds.interface.LinkResolver
             if isLibraryInstance
                 instance = obj.resolveControlledInstance(instance, openMindsIdentifier);
             else
+                downloaded = kgpull(identifier, "Server", obj.Server, "Client", obj.Client);
                 if openminds.interface.LinkResolver.isTypeKnown(instance)
-                    % The instance is populated with the downloaded values.
-                    referenceNode = instance;
+                    % The reference is populated with the downloaded values,
+                    % so every link that holds it sees them.
+                    copyPropertyValues(downloaded, instance)
                 else
-                    % The type is unknown until the node is downloaded, so
-                    % a new typed instance is created from the KG node.
-                    referenceNode = [];
+                    % The type was unknown until the node was downloaded,
+                    % and an instance cannot change its class.
+                    instance = downloaded;
                 end
-                instance = omkg.sync.downloadMetadata(identifier, ...
-                    "ReferenceNode", referenceNode, ...
-                    "Server", obj.Server, ...
-                    "Client", obj.Client);
             end
         end
 
@@ -156,6 +147,20 @@ classdef KGResolver < openminds.interface.LinkResolver
                 instance = feval(class(libraryInstance), ...
                     'id', string(instance.id), nvPairs{:});
             end
+        end
+    end
+end
+
+function copyPropertyValues(source, target)
+% copyPropertyValues - Set every property that holds a value in source on target
+%
+%   The values are the instances themselves, not copies, so linked and
+%   embedded instances keep their identity.
+    metaType = openminds.introspection.fromInstance(source);
+    for propertyName = metaType.PropertyNames
+        value = source.(propertyName);
+        if ~omkg.internal.isEmptyValue(value)
+            target.(propertyName) = value;
         end
     end
 end
