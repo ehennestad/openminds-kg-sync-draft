@@ -37,6 +37,9 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         % order; the last one repeats
         ReleaseStatusResponses = "RELEASED"
 
+        % Stages in which getInstancesBulk with RawOutput finds no instance
+        MissingInStages = ebrains.kg.enum.KGStage.empty
+
         % Error simulation
         ErrorToThrow = []
         MethodsToError = string.empty()
@@ -315,7 +318,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             result = char(obj.ReleaseStatusResponses(min(callIndex, end)));
         end
 
-        function result = getInstancesBulk(obj, identifiers, stage, optionalParams, serverOptions)
+        function result = getInstancesBulk(obj, identifiers, stage, optionalParams, serverOptions, responseOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 identifiers (1,:) string
@@ -324,11 +327,24 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 optionalParams.returnIncomingLinks logical
                 optionalParams.incomingLinksPageSize int64
                 serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+                responseOptions.RawOutput (1,1) logical = false
             end
 
-            obj.recordCall('getInstancesBulk', {identifiers, stage}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
+            obj.recordCall('getInstancesBulk', {identifiers, stage}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions, 'RawOutput', responseOptions.RawOutput));
             obj.checkForError('getInstancesBulk');
             obj.simulateDelay();
+
+            if responseOptions.RawOutput
+                % The response text of one stage: one entry per identifier,
+                % holding InstanceResponse unless the stage is listed in
+                % MissingInStages.
+                entries = containers.Map();
+                if ~isempty(obj.InstanceResponse) && ~any(obj.MissingInStages == stage)
+                    entries(char(identifiers(1))) = struct('data', obj.InstanceResponse);
+                end
+                result = ['{"data":', jsonencode(entries), '}'];
+                return
+            end
 
             result = obj.BulkResponse;
         end

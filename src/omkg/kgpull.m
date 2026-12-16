@@ -40,13 +40,11 @@ function [instances, incomingLinks] = kgpull(identifiers, options)
 %       instance, which holds every edit made since it was released, or
 %       its released version when the KG has no draft of it. The same
 %       preference applies to every linked instance that is downloaded.
-%       Reading drafts needs read rights on their space. For a single
-%       identifier, the KG answers a draft the user may not read with a
-%       permission error (HTTP 403), which kgpull raises; the next stage
-%       is tried only when the instance is not found (HTTP 404). When
-%       several instances are downloaded in one request, including linked
-%       instances, each one the KG does not return is looked up in the
-%       next stage. Pass "RELEASED" to read released versions only.
+%       Reading drafts needs read rights on their space. Every instance,
+%       a single requested one included, is read through the KG's bulk
+%       endpoint, which leaves out a draft the user may not read; such an
+%       instance is looked up in the next stage, so the user gets its
+%       released version. Pass "RELEASED" to read released versions only.
 %
 %   Server - KG server to download from
 %       Type: ebrains.kg.enum.KGServer
@@ -71,9 +69,9 @@ function [instances, incomingLinks] = kgpull(identifiers, options)
 %       type; a warning names any group with more.
 %
 % Errors:
-%   OMKG:kgpull:NothingRead - none of the requested instances could be read.
-%   A single identifier that the KG does not have raises the KG client's
-%   NotFound error.
+%   OMKG:kgpull:NothingRead - none of the requested instances could be
+%       read, which includes a single identifier that no stage holds or
+%       that the user may not read.
 %
 % Examples:
 %   % Find the dataset versions that study a subject
