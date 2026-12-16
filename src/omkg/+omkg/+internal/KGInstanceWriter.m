@@ -1,5 +1,5 @@
-classdef KGMetadataStore < openminds.interface.MetadataStore
-% KGMetadataStore - Metadata store implementation for EBRAINS Knowledge Graph
+classdef KGInstanceWriter < openminds.interface.MetadataStore
+% KGInstanceWriter - Write openMINDS instances to the EBRAINS Knowledge Graph
 %
 % This class handles saving openMINDS instances to the EBRAINS KG with
 % intelligent handling of linked vs embedded properties:
@@ -76,7 +76,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
     end
 
     methods
-        function obj = KGMetadataStore(propValues)
+        function obj = KGInstanceWriter(propValues)
 
             arguments
                 propValues.Serializer = omkg.internal.KGSerializer()
@@ -100,12 +100,14 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
     methods
         function id = save(obj, instance, options)
             arguments
-                obj (1,1) omkg.internal.KGMetadataStore
+                obj (1,1) omkg.internal.KGInstanceWriter
                 instance (1,1) openminds.Node
                 options.IsEmbedded (1,1) logical = false
             end
 
-            if instance.isReference() || ...
+            % A library instance is never written: it is linked by its
+            % openMINDS IRI, which the KG resolves (see below).
+            if instance.isReference() || isLibraryInstance(instance) || ...
                     (~options.IsEmbedded && isKey(obj.SavedIdentifiers, char(string(instance.id))))
                 id = instance.id;
                 return
@@ -186,7 +188,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         %
         %   Each error names the instances concerned.
             arguments
-                obj (1,1) omkg.internal.KGMetadataStore
+                obj (1,1) omkg.internal.KGInstanceWriter
                 instances % openminds.Node array, or a cell array of openminds.Node
             end
 

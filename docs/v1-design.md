@@ -29,6 +29,7 @@ v1 is reached when three things hold:
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
 | `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |
 | `omkg.startup`, `omkg.toolboxdir`, `omkg.toolboxversion` | Set up the path; locate the toolbox; report its version. |
+| `omkg.KGMetadataStore(Name=Value)` | A metadata store for `openminds.Collection`: `Collection.fromStore(store)` loads as `kgpull` does, `collection.save()` writes as `kgsave` does. |
 | `omkg.enum.SaveMode` | `Update` or `Replace`, the `SaveMode` of `kgsave`. |
 
 ### Options
@@ -49,7 +50,9 @@ v1 is reached when three things hold:
 | | `Client`, `QueryClient`, `Verbose` | new clients, `true` | |
 | `kgdelete` | `Server`, `Client`, `Verbose` | preference, new client, `true` | |
 
-All option and preference names are PascalCase.
+`omkg.KGMetadataStore` takes `Identifiers` (the instances `load` downloads), the options of `kgpull` and the options of `kgsave`, all fixed when the store is created. `kgpull` and `kgsave` are for instances; the store is for a whole collection.
+
+Each option is defined once, as a property of an options class: `omkg.internal.PullOptions` and `omkg.internal.SaveOptions`, which share `omkg.internal.ConnectionOptions` (`Server`, `Client`), and `omkg.internal.StoreOptions`, which inherits both. `kgpull`, `kgsave` and the store declare their name-value arguments with `options.?<class>`, so names, sizes and validation cannot differ. Defaults that depend on the preferences or need a new client are filled by `omkg.internal.resolveOptions` when the call starts. All option and preference names are PascalCase.
 
 ### Preferences
 
@@ -70,6 +73,8 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
 | `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
 | `OMKG:kglist:FilterIncomplete` | Only one of `FilterProperty` and `FilterValue` is given. |
+| `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
+| `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
 | `OMKG:kgsave:SaveFailed` | Saving an instance failed; the KG or client error is `ME.cause{1}`. |
 | `OMKG:KGMetadataStore:AmbiguousMatch` | `"match"` found several KG instances with the same identifying values (as the cause of `SaveFailed`). |
 | `OMKG:KGMetadataStore:ReplaceWouldDeleteValues` | `SaveMode` `Replace` would delete KG values that were left out when the instance was read. Raised before anything is written. |
@@ -79,7 +84,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
 
 ## Read path
 
-`kgpull` and `kglist` share one pipeline:
+`kgpull`, `kglist` and `omkg.KGMetadataStore.load` share one pipeline (`kgpull` and the store through `omkg.internal.kg.pullGraph`):
 
 1. **Download.** `kglist` asks for one page (`InstancesClient.listInstances`). `kgpull` calls `omkg.internal.kg.downloadGraph`: one bulk request (`getInstancesBulk`) for the requested nodes, then one per link level up to `NumLinksToResolve`. Only links to KG IRIs are followed.
 2. **Library instances.** A link on a property that accepts a type with library instances (`openminds.internal.listControlledInstances`: species, units, licenses, brain atlas versions, ...) is looked up in `omkg.internal.ControlledInstanceCache`, a file that maps KG IRIs to openMINDS IRIs. Unknown ones are downloaded once, in the same bulk request style, and recorded. Such a link is read as the matching instance of the local openMINDS library.
@@ -89,7 +94,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
 
 ## Save path
 
-`kgsave` builds an `omkg.internal.KGMetadataStore` and calls `save` on each instance. For one instance:
+`kgsave` and `omkg.KGMetadataStore.save` call `omkg.internal.kg.saveInstances`, which builds one `omkg.internal.KGInstanceWriter` for the call and calls `save` on each instance. The writer records each instance it writes and skips it when it is reached again, and never writes a library instance. For one instance:
 
 1. Linked instances are saved first, the same way; their KG IRIs are written back to them, so the parent's payload links to them. Library instances are not saved: the link goes out with the openMINDS IRI, which the KG resolves against the `schema:identifier` of its controlled instances.
 2. Embedded instances are written inside the parent's payload (`omkg.internal.KGSerializer`, expanded property names, empty properties left out).
@@ -98,7 +103,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
    - `"match"`: one existence query (`QueriesClient.runDynamicQuery`, stage `IN_PROGRESS`) for a KG instance of the same type whose identifying properties hold the same values. The identifying properties per type are fairgraph's `existence_query_properties` for openMINDS v4, in `src/omkg/resources/defaults/identifying_properties.json` (written by `tools/scripts/generate_identifying_properties.py`, which records the fairgraph commit). One match is saved to with `SaveMode`; none is created; several raise `AmbiguousMatch`. An instance whose query cannot be built (no identifying properties for its type, an empty identifying value) is created. Within one `kgsave` call, a second instance with the same identifying values is matched to the one just created, since the KG's query endpoint does not list a new instance at once.
    - `"create"`: always create.
    A created instance keeps the UUID of its blank node identifier as KG UUID.
-5. With `SaveMode` `Replace`, `KGMetadataStore.assertReplaceKeepsValues` first walks every instance the call would write and refuses, before any write, when one of them would delete KG values:
+5. With `SaveMode` `Replace`, `KGInstanceWriter.assertReplaceKeepsValues` first walks every instance the call would write and refuses, before any write, when one of them would delete KG values:
    - an instance without a KG identifier matches a KG instance (`OMKG:KGMetadataStore:ReplaceOnMatchedInstance`). The local instance was never read from the KG, so replacing would clear every KG value it does not hold. To replace, pull the KG instance and edit it; to add values, save with `Update`. The existence queries run by this check are not run again by the save.
    - `DroppedValueLog` lists values that the read of one of them left out (`OMKG:KGMetadataStore:ReplaceWouldDeleteValues`).
 
@@ -168,7 +173,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | JSON space table | missing (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
 | Activity log, dry run | `ActivityLog` in `save` | `PayloadLogFolder` (not exposed) | missing (#10, #18) |
-| Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection` holds results; `KGMetadataStore.load` not implemented | missing |
+| Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
 
 ## Open questions
 
