@@ -40,10 +40,13 @@ function [instances, incomingLinks] = kgpull(identifiers, options)
 %       instance, which holds every edit made since it was released, or
 %       its released version when the KG has no draft of it. The same
 %       preference applies to every linked instance that is downloaded.
-%       Reading drafts needs read rights on their space. The KG answers a
-%       request for an instance the user may not read with an error (HTTP
-%       403), and the next stage is tried only when an instance is not
-%       found (HTTP 404). Pass "RELEASED" to read released versions only.
+%       Reading drafts needs read rights on their space. For a single
+%       identifier, the KG answers a draft the user may not read with a
+%       permission error (HTTP 403), which kgpull raises; the next stage
+%       is tried only when the instance is not found (HTTP 404). When
+%       several instances are downloaded in one request, including linked
+%       instances, each one the KG does not return is looked up in the
+%       next stage. Pass "RELEASED" to read released versions only.
 %
 %   Server - KG server to download from
 %       Type: ebrains.kg.enum.KGServer

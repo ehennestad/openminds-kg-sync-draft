@@ -38,7 +38,7 @@ v1 is reached when three things hold:
 | Function | Option | Default | Meaning |
 | --- | --- | --- | --- |
 | `kgpull` | `NumLinksToResolve` | `0` | Link levels to download; links beyond stay references. |
-| | `Stage` | `["IN_PROGRESS", "RELEASED"]` | Stages to look in, in order of preference: the draft, else the released version. A pull, edit and save then starts from the latest edits. Reading drafts needs read rights on their space; the KG answers an instance the user may not read with HTTP 403, and EBRAINS-MATLAB tries the next stage only on HTTP 404. |
+| | `Stage` | `["IN_PROGRESS", "RELEASED"]` | Stages to look in, in order of preference: the draft, else the released version. A pull, edit and save then starts from the latest edits. Reading drafts needs read rights on their space. For one identifier the KG answers a draft the user may not read with HTTP 403, and `InstancesClient.getInstance` tries the next stage only on HTTP 404, so the error is raised. In a bulk request (several identifiers, linked instances) `getInstancesBulk` looks up every instance without data in the next stage. |
 | | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
 | `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
