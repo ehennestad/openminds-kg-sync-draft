@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -43,6 +43,12 @@ List one page of the people in a KG space:
 Download instances, and the instances they link to, one level deep:
 ```matlab
 dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
+```
+
+Run a query stored in the KG. Results in instance shape (with `@id`, `@type` and openMINDS property IRIs) are read as openMINDS instances; `AsOpenMINDS=false` returns any other result as the KG sends it:
+```matlab
+[results, nextPage] = kgquery(queryIdentifier, Size=50)
+rows = kgquery(queryIdentifier, AsOpenMINDS=false)
 ```
 
 Save instances. Linked instances are saved first; a new instance that matches an existing KG instance by its identifying values (for a person, given and family name) is saved to that instance instead of creating a copy:

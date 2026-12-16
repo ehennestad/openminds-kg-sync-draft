@@ -53,7 +53,7 @@ function [instances, nextPage] = kglist(type, options)
 %       [people, nextPage] = nextPage();
 %   end
 %
-% See also: kgpull, kgsave, kgdelete
+% See also: kgpull, kgquery, kgsave, kgdelete
 
     arguments
         type (1,1) openminds.enum.Types
