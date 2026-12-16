@@ -179,11 +179,14 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
         %   Each error names the instances concerned.
             arguments
                 obj (1,1) omkg.internal.KGMetadataStore
-                instances (1,:) openminds.Node
+                instances % openminds.Node array, or a cell array of openminds.Node
             end
 
             if obj.SaveMode ~= omkg.enum.SaveMode.Replace
                 return
+            end
+            if ~iscell(instances)
+                instances = num2cell(instances);
             end
 
             log = omkg.internal.DroppedValueLog.instance();
@@ -193,7 +196,7 @@ classdef KGMetadataStore < openminds.interface.MetadataStore
             % Each pending instance comes with whether it is embedded:
             % embedded instances are written inside their parent and are
             % never matched on their own.
-            pending = num2cell(instances);
+            pending = reshape(instances, 1, []);
             isEmbedded = false(size(pending));
             while ~isempty(pending)
                 instance = pending{end};
