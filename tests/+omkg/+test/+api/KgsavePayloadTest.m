@@ -111,6 +111,45 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
         end
 
+        function testLogListsEachWriteInOrder(testCase)
+            % The organization is written before the person that links to
+            % it; the embedded affiliation has no row of its own.
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe", ...
+                'affiliation', openminds.core.actors.Affiliation('memberOf', organization));
+
+            [ids, log] = kgsave({person, organization}, Client=testCase.MockClient, ...
+                Space="some-space", NewInstanceSaveMode="create", Verbose=false);
+
+            testCase.verifyEqual(log.Properties.VariableNames, ...
+                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched'})
+            testCase.verifyEqual(log.Action, ["create"; "create"])
+            testCase.verifyEqual(log.Type, ["Organization"; "Person"])
+            testCase.verifyEqual(log.Identifier, [ids(2); ids(1)])
+            testCase.verifyEqual(log.Space, ["some-space"; "some-space"])
+            testCase.verifyEqual(log.Matched, [false; false])
+        end
+
+        function testLogOfAnUpdate(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+
+            [~, log] = kgsave(person, Client=testCase.MockClient, Verbose=false);
+
+            testCase.verifyEqual(log.Action, "update")
+            testCase.verifyEqual(log.Identifier, string(person.id))
+            testCase.verifyEqual(log.Space, "")
+        end
+
+        function testEmptyInputGivesAnEmptyLog(testCase)
+            [ids, log] = kgsave(openminds.core.actors.Person.empty, Client=testCase.MockClient);
+
+            testCase.verifyEmpty(ids)
+            testCase.verifyEqual(height(log), 0)
+            testCase.verifyEqual(log.Properties.VariableNames, ...
+                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched'})
+        end
+
         function testSharedLinkIsWrittenOnce(testCase)
             organization = openminds.core.actors.Organization('fullName', "Test University");
             people = [ ...

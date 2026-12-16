@@ -1,8 +1,8 @@
-function ids = saveInstances(instances, options)
+function [ids, log] = saveInstances(instances, options)
 % saveInstances - Save openMINDS instances, and the instances they link to, to the KG
 %
 % Syntax:
-%   ids = omkg.internal.kg.saveInstances(instances, options)
+%   [ids, log] = omkg.internal.kg.saveInstances(instances, options)
 %
 % Description:
 %   The save path of kgsave and omkg.KGMetadataStore.save. Creates one
@@ -18,6 +18,9 @@ function ids = saveInstances(instances, options)
 %
 % Output Arguments:
 %   ids - KG identifiers of the instances, in order (string row)
+%   log - Table with one row per instance written, the linked instances
+%         included, in the order written (see the Log property of
+%         omkg.internal.KGInstanceWriter)
 %
 % Errors:
 %   OMKG:kgsave:SaveFailed - saving an instance failed. The message gives
@@ -53,4 +56,5 @@ function ids = saveInstances(instances, options)
             throw(saveError.addCause(ME))
         end
     end
+    log = writer.Log;
 end

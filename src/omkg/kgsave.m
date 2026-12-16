@@ -1,9 +1,10 @@
-function ids = kgsave(openmindsInstance, options)
+function [ids, log] = kgsave(openmindsInstance, options)
 % KGSAVE Save openMINDS instances to EBRAINS Knowledge Graph
 %
 % Syntax:
 %   ids = kgsave(openmindsInstance)
 %   ids = kgsave(___, Name=Value)
+%   [ids, log] = kgsave(___)
 %
 % Description:
 %   Save openMINDS metadata instances to the EBRAINS Knowledge Graph. An
@@ -71,6 +72,15 @@ function ids = kgsave(openmindsInstance, options)
 % Output Arguments:
 %   ids - KG identifiers of saved instances
 %       Type: string array
+%   log - What was written: one row per instance written, the linked
+%       instances included, in the order written. Variables: Action
+%       ("create", "update" or "replace"), Type (openMINDS type name),
+%       Name (display name), Identifier (KG IRI), Space (space of a
+%       created instance, "" otherwise) and Matched (true when
+%       NewInstanceSaveMode "match" found the KG instance written to). An
+%       instance reached more than once, a library instance and an
+%       embedded instance have no row of their own.
+%       Type: table
 %
 % Errors:
 %   If an instance fails to save, kgsave raises an error with identifier
@@ -105,6 +115,7 @@ function ids = kgsave(openmindsInstance, options)
 
     if isempty(openmindsInstance)
         ids = string.empty();
+        log = omkg.internal.KGInstanceWriter.emptyLog();
         return
     end
     if ~iscell(openmindsInstance)
@@ -112,10 +123,10 @@ function ids = kgsave(openmindsInstance, options)
     end
 
     options = omkg.internal.resolveOptions("omkg.internal.SaveOptions", options);
-    ids = omkg.internal.kg.saveInstances(reshape(openmindsInstance, 1, []), options);
+    [ids, log] = omkg.internal.kg.saveInstances(reshape(openmindsInstance, 1, []), options);
 
     if ~nargout
-        clear ids
+        clear ids log
     end
 end
 

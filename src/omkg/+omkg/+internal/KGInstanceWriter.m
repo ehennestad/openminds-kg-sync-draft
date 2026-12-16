@@ -30,6 +30,14 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
     properties (SetAccess = private)
         DefaultServer (1,1) ebrains.kg.enum.KGServer
         DefaultSpace (1,1) string
+
+        % One row per instance written, in the order written: Action
+        % ("create", "update" or "replace"), Type (the openMINDS type
+        % name), Name (the instance's display name), Identifier (its KG
+        % IRI), Space (the space it was created in; "" for an update or
+        % replace) and Matched (true when NewInstanceSaveMode "match"
+        % found the KG instance it was written to).
+        Log table
     end
 
     properties
@@ -94,6 +102,16 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             obj.CreatedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.MatchedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.SavedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+            obj.Log = omkg.internal.KGInstanceWriter.emptyLog();
+        end
+    end
+
+    methods (Static)
+        function log = emptyLog()
+        % emptyLog - A Log table with no rows
+            log = table('Size', [0, 6], ...
+                'VariableTypes', ["string", "string", "string", "string", "string", "logical"], ...
+                'VariableNames', ["Action", "Type", "Name", "Identifier", "Space", "Matched"]);
         end
     end
 
@@ -149,15 +167,17 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 jsonDoc = instance.serialize("Serializer", obj.Serializer);
 
                 queryJson = "";
+                isMatched = false;
                 if ~obj.isKgIdentifier(instanceID) && obj.NewInstanceSaveMode == "match"
                     [matchedID, queryJson] = obj.findExistingInstance(instance);
                     if matchedID ~= ""
                         instanceID = matchedID;
+                        isMatched = true;
                     end
                 end
 
                 if obj.isKgIdentifier(instanceID)
-                    obj.writeExistingInstance(instance, instanceID, jsonDoc)
+                    obj.writeExistingInstance(instance, instanceID, jsonDoc, isMatched)
                     id = instanceID;
                 else
                     id = obj.createInstance(instance, jsonDoc);
@@ -309,7 +329,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             end
         end
 
-        function writeExistingInstance(obj, instance, kgIRI, jsonDoc)
+        function writeExistingInstance(obj, instance, kgIRI, jsonDoc, isMatched)
         % writeExistingInstance - Update or replace a KG instance, by SaveMode
             uuid = omkg.internal.util.getIdentifierUUID(kgIRI);
 
@@ -323,12 +343,14 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
             if obj.SaveMode == omkg.enum.SaveMode.Update
                 obj.InstanceClient.updateInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                obj.logWrite("update", instance, kgIRI, "", isMatched)
                 if obj.Verbose
                     fprintf('Updated instance "%s" of type "%s".\n', string(instance), class(instance))
                 end
 
             elseif obj.SaveMode == omkg.enum.SaveMode.Replace
                 obj.InstanceClient.replaceInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                obj.logWrite("replace", instance, kgIRI, "", isMatched)
                 if obj.Verbose
                     fprintf('Replaced instance "%s" of type "%s".\n', string(instance), class(instance))
                 end
@@ -363,11 +385,19 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 "Server", obj.DefaultServer);
             resp = omkg.internal.conversion.normalizeJsonLdKeywords(resp);
             id = string(resp.data.at_id);
+            obj.logWrite("create", instance, id, space, false)
 
             if obj.Verbose
                 fprintf('Saved instance "%s" of type "%s" to space "%s" with id "%s".\n', ...
                     string(instance), class(instance), space, id)
             end
+        end
+
+        function logWrite(obj, action, instance, kgIRI, space, isMatched)
+        % logWrite - Add a row for a written instance to Log
+            typeName = extractAfter(string(class(instance)), asManyOfPattern(wildcardPattern + "."));
+            obj.Log(end+1, :) = {action, typeName, string(instance), string(kgIRI), ...
+                string(space), isMatched};
         end
 
         function isKg = isKgIdentifier(~, identifier)
