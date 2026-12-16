@@ -11,6 +11,9 @@ classdef SaveOptions < omkg.internal.ConnectionOptions
 %   QueryClient         - KG query API client used by "match". Empty
 %                         (default): a new ebrains.kg.api.QueriesClient.
 %   Verbose             - Print what is saved. Default: true
+%   DryRun              - Run the save without writing: queries and checks
+%                         run, and the log describes the writes that would
+%                         be made. Default: false
 %
 %   Server and Client are described in omkg.internal.ConnectionOptions.
 %
@@ -23,5 +26,6 @@ classdef SaveOptions < omkg.internal.ConnectionOptions
             {mustBeScalarOrEmpty, mustBeMember(NewInstanceSaveMode, ["match", "create"])} = string.empty
         QueryClient ebrains.kg.api.QueriesClient {mustBeScalarOrEmpty} = ebrains.kg.api.QueriesClient.empty
         Verbose (1,1) logical = true
+        DryRun (1,1) logical = false
     end
 end

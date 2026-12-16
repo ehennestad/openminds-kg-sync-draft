@@ -122,7 +122,7 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
                 Space="some-space", NewInstanceSaveMode="create", Verbose=false);
 
             testCase.verifyEqual(log.Properties.VariableNames, ...
-                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched'})
+                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched', 'Payload'})
             testCase.verifyEqual(log.Action, ["create"; "create"])
             testCase.verifyEqual(log.Type, ["Organization"; "Person"])
             testCase.verifyEqual(log.Identifier, [ids(2); ids(1)])
@@ -147,7 +147,54 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
             testCase.verifyEmpty(ids)
             testCase.verifyEqual(height(log), 0)
             testCase.verifyEqual(log.Properties.VariableNames, ...
-                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched'})
+                {'Action', 'Type', 'Name', 'Identifier', 'Space', 'Matched', 'Payload'})
+        end
+
+        function testLogHoldsThePayloadSent(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+
+            [~, log] = kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+
+            createCall = testCase.MockClient.getLastCallFor('createNewInstanceWithId');
+            testCase.verifyEqual(log.Payload, string(createCall.args{2}))
+        end
+
+        function testDryRunWritesNothing(testCase)
+            organization = openminds.core.actors.Organization('fullName', "Test University");
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe", ...
+                'affiliation', openminds.core.actors.Affiliation('memberOf', organization));
+            originalIds = [string(person.id), string(organization.id)];
+
+            [ids, log] = kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", ...
+                Space="some-space", DryRun=true, Verbose=false);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
+            testCase.verifyEqual([string(person.id), string(organization.id)], originalIds, ...
+                'A dry run must not give the instances new identifiers')
+            testCase.verifyEqual(ids, originalIds(1))
+            testCase.verifyEqual(log.Action, ["create"; "create"])
+            testCase.verifyEqual(log.Type, ["Organization"; "Person"])
+            testCase.verifyEqual(log.Space, ["some-space"; "some-space"])
+            expectedIris = omkg.internal.constants.KgInstanceIRIPrefix + "/" + ...
+                extractAfter([originalIds(2); originalIds(1)], "_:");
+            testCase.verifyEqual(log.Identifier, expectedIris)
+            payload = jsondecode(log.Payload(2));
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "givenName")), "Jane")
+        end
+
+        function testDryRunOfAnUpdateSendsNothing(testCase)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+            person.givenName = "Janet";
+
+            [~, log] = kgsave(person, Client=testCase.MockClient, DryRun=true, Verbose=false);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
+            testCase.verifyEqual(log.Action, "update")
+            testCase.verifyEqual(log.Identifier, string(person.id))
+            payload = jsondecode(log.Payload);
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "givenName")), "Janet")
         end
 
         function testSharedLinkIsWrittenOnce(testCase)

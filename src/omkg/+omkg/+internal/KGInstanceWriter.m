@@ -20,6 +20,12 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %   identifying properties per type are listed in
 %   resources/defaults/identifying_properties.json.
 %
+% DRY RUN:
+%   With DryRun true, every step of a save runs except the writes: the
+%   existence queries of "match" run, Replace is checked, and each write
+%   is recorded in Log with its payload, but nothing is sent to the
+%   instances endpoint and no instance is given a new identifier.
+%
 % REPLACE:
 %   With SaveMode Replace, assertReplaceKeepsValues refuses, before
 %   anything is written, to save an instance whose KG values were not all
@@ -35,8 +41,11 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % ("create", "update" or "replace"), Type (the openMINDS type
         % name), Name (the instance's display name), Identifier (its KG
         % IRI), Space (the space it was created in; "" for an update or
-        % replace) and Matched (true when NewInstanceSaveMode "match"
-        % found the KG instance it was written to).
+        % replace), Matched (true when NewInstanceSaveMode "match"
+        % found the KG instance it was written to) and Payload (the JSON-LD
+        % document sent). In a dry run the rows describe the writes that
+        % would be made; the Identifier of a create is the KG IRI the new
+        % instance would get.
         Log table
     end
 
@@ -80,6 +89,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         SavedIdentifiers
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
+        DryRun (1,1) logical = false
         PayloadLogFolder (1,1) string = missing % todo: Expose in constructor?
     end
 
@@ -94,6 +104,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 propValues.DefaultSpace (1,1) string
                 propValues.SpaceConfiguration = omkg.internal.util.SpaceConfiguration.loadDefault()
                 propValues.Verbose (1,1) logical = true
+                propValues.DryRun (1,1) logical = false
                 propValues.SaveMode (1,1) omkg.enum.SaveMode = omkg.enum.SaveMode.Update
                 propValues.NewInstanceSaveMode (1,1) string = "match"
             end
@@ -109,9 +120,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
     methods (Static)
         function log = emptyLog()
         % emptyLog - A Log table with no rows
-            log = table('Size', [0, 6], ...
-                'VariableTypes', ["string", "string", "string", "string", "string", "logical"], ...
-                'VariableNames', ["Action", "Type", "Name", "Identifier", "Space", "Matched"]);
+            log = table('Size', [0, 7], ...
+                'VariableTypes', ["string", "string", "string", "string", "string", "logical", "string"], ...
+                'VariableNames', ["Action", "Type", "Name", "Identifier", "Space", "Matched", "Payload"]);
         end
     end
 
@@ -178,14 +189,23 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
                 if obj.isKgIdentifier(instanceID)
                     obj.writeExistingInstance(instance, instanceID, jsonDoc, isMatched)
-                    id = instanceID;
+                    writtenID = instanceID;
                 else
-                    id = obj.createInstance(instance, jsonDoc);
+                    writtenID = obj.createInstance(instance, jsonDoc);
                     if queryJson ~= ""
-                        obj.CreatedIdentifiers(char(queryJson)) = char(id);
+                        obj.CreatedIdentifiers(char(queryJson)) = char(writtenID);
                     end
                 end
-                obj.SavedIdentifiers(char(id)) = true;
+
+                % A dry run leaves the instance's identifier as it is, so
+                % that a later save does not take a KG instance that was
+                % never written for an existing one.
+                if obj.DryRun
+                    id = instance.id;
+                else
+                    id = writtenID;
+                end
+                obj.SavedIdentifiers(char(string(id))) = true;
             end
         end
 
@@ -342,16 +362,20 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             end
 
             if obj.SaveMode == omkg.enum.SaveMode.Update
-                obj.InstanceClient.updateInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
-                obj.logWrite("update", instance, kgIRI, "", isMatched)
-                if obj.Verbose
+                if ~obj.DryRun
+                    obj.InstanceClient.updateInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                end
+                obj.logWrite("update", instance, kgIRI, "", isMatched, jsonDoc)
+                if obj.Verbose && ~obj.DryRun
                     fprintf('Updated instance "%s" of type "%s".\n', string(instance), class(instance))
                 end
 
             elseif obj.SaveMode == omkg.enum.SaveMode.Replace
-                obj.InstanceClient.replaceInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
-                obj.logWrite("replace", instance, kgIRI, "", isMatched)
-                if obj.Verbose
+                if ~obj.DryRun
+                    obj.InstanceClient.replaceInstance(uuid, jsonDoc, "returnPayload", false, "Server", obj.DefaultServer);
+                end
+                obj.logWrite("replace", instance, kgIRI, "", isMatched, jsonDoc)
+                if obj.Verbose && ~obj.DryRun
                     fprintf('Replaced instance "%s" of type "%s".\n', string(instance), class(instance))
                 end
             else
@@ -379,25 +403,29 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 space = obj.DefaultSpace;
             end
 
-            resp = obj.InstanceClient.createNewInstanceWithId(uuid, jsonDoc, ...
-                "space", space, ...
-                "returnPayload", true, ...
-                "Server", obj.DefaultServer);
-            resp = omkg.internal.conversion.normalizeJsonLdKeywords(resp);
-            id = string(resp.data.at_id);
-            obj.logWrite("create", instance, id, space, false)
+            if obj.DryRun
+                id = omkg.internal.constants.KgInstanceIRIPrefix + "/" + string(uuid);
+            else
+                resp = obj.InstanceClient.createNewInstanceWithId(uuid, jsonDoc, ...
+                    "space", space, ...
+                    "returnPayload", true, ...
+                    "Server", obj.DefaultServer);
+                resp = omkg.internal.conversion.normalizeJsonLdKeywords(resp);
+                id = string(resp.data.at_id);
+            end
+            obj.logWrite("create", instance, id, space, false, jsonDoc)
 
-            if obj.Verbose
+            if obj.Verbose && ~obj.DryRun
                 fprintf('Saved instance "%s" of type "%s" to space "%s" with id "%s".\n', ...
                     string(instance), class(instance), space, id)
             end
         end
 
-        function logWrite(obj, action, instance, kgIRI, space, isMatched)
+        function logWrite(obj, action, instance, kgIRI, space, isMatched, payload)
         % logWrite - Add a row for a written instance to Log
             typeName = extractAfter(string(class(instance)), asManyOfPattern(wildcardPattern + "."));
             obj.Log(end+1, :) = {action, typeName, string(instance), string(kgIRI), ...
-                string(space), isMatched};
+                string(space), isMatched, string(payload)};
         end
 
         function isKg = isKgIdentifier(~, identifier)
