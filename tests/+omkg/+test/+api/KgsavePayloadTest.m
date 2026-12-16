@@ -27,6 +27,10 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
 
     methods (TestMethodSetup)
         function createClient(testCase)
+            % Each test starts with no recorded KG values, so an Update
+            % sends every property set (see omkg.internal.ReadValueRecord).
+            omkg.internal.ReadValueRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
             testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
             testCase.MockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
         end
@@ -133,6 +137,7 @@ classdef KgsavePayloadTest < matlab.unittest.TestCase
         function testLogOfAnUpdate(testCase)
             person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
             kgsave(person, Client=testCase.MockClient, NewInstanceSaveMode="create", Verbose=false);
+            person.givenName = "Janet";
 
             [~, log] = kgsave(person, Client=testCase.MockClient, Verbose=false);
 

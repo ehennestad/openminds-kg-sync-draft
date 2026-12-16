@@ -52,7 +52,7 @@ v1 is reached when three things hold:
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
-| | `SaveMode` | `Update` | `Update` sends the set properties and never clears a KG value; `Replace` sends the whole instance. |
+| | `SaveMode` | `Update` | `Update` sends the properties changed since the instance was read or last saved (all set properties when there is no record) and never clears a KG value; `Replace` sends the whole instance. |
 | | `NewInstanceSaveMode` | `NewInstanceSaveMode` preference | `"match"` or `"create"`, see [Save path](#save-path). |
 | | `Client`, `QueryClient`, `Verbose` | new clients, `true` | |
 | | `DryRun` | `false` | Run queries and checks, log the writes with their payloads, write nothing. |
@@ -107,7 +107,7 @@ Warnings: `OMKG:KGDeserializer:ChangedValues` lists, once per read, every value 
 
 1. Linked instances are saved first, the same way; their KG IRIs are written back to them, so the parent's payload links to them. Library instances are not saved: the link goes out with the openMINDS IRI, which the KG resolves against the `schema:identifier` of its controlled instances.
 2. Embedded instances are written inside the parent's payload (`omkg.internal.KGSerializer`, expanded property names, empty properties left out).
-3. An instance with a KG IRI is updated (`SaveMode` `Update`, partial payload) or replaced (`Replace`).
+3. An instance with a KG IRI is updated (`SaveMode` `Update`, partial payload) or replaced (`Replace`). `Update` compares the payload with the values recorded for that KG IRI in `omkg.internal.ReadValueRecord` and sends only the properties whose value differs; with no differing property it sends nothing and logs `"unchanged"`. `omkg.internal.KGDeserializer.deserialize` records every KG instance it reads (`kgpull`, `kglist`, `kgquery`, the store's `load`), serialized as `kgsave` would send it, and the writer records what the KG holds after each create, update and replace. Without a record (an instance loaded from a MAT file, or read in another session) every property that holds a value is sent. A property cleared locally is never sent by `Update`, so it stays set in the KG; use `Replace` to clear it.
 4. An instance without one (a blank node `_:<uuid>`) is matched or created, by `NewInstanceSaveMode`:
    - `"match"`: one existence query (`QueriesClient.runDynamicQuery`, stage `IN_PROGRESS`) for a KG instance of the same type whose identifying properties hold the same values. The identifying properties per type are fairgraph's `existence_query_properties` for openMINDS v4, in `src/omkg/resources/defaults/identifying_properties.json` (written by `tools/scripts/generate_identifying_properties.py`, which records the fairgraph commit). One match is saved to with `SaveMode`; none is created; several raise `AmbiguousMatch`. An instance whose query cannot be built (no identifying properties for its type, an empty identifying value) is created. Within one `kgsave` call, a second instance with the same identifying values is matched to the one just created, since the KG's query endpoint does not list a new instance at once.
    - `"create"`: always create.
@@ -175,7 +175,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Existence check before create | `exists`, `existence_query_properties`, `existence_match` | `NewInstanceSaveMode="match"`, same properties, equals only | done; no cache across calls, no `"contains"` |
 | Create and update | `save` | `kgsave` | done |
 | Replace | `save(replace=True)` | `SaveMode="Replace"`, refused after a lossy read and onto a matched instance | done |
-| Send only changed values | `modified_data` in `save` | the whole set of set properties | missing (#9) |
+| Send only changed values | `modified_data` in `save` | `Update` sends the properties whose value differs from the one read or last saved in this session (`omkg.internal.ReadValueRecord`), and nothing when none differs | done |
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
@@ -184,8 +184,14 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | none | missing (#12) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | JSON space table | missing (#19, #12) |
 | Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
-| Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; no `no-op` entries (needs diff-based Update, #9) |
+| Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
+
+## Decisions
+
+- **D4, read stage.** `kgpull` and the store read `["IN_PROGRESS", "RELEASED"]` by default, so a pull, edit and save starts from the latest edits. `kglist` and `kgquery` read one stage, `"RELEASED"`.
+- **D5, what Update sends.** Only the properties changed since the instance was read or last saved in this session; an instance with no change is not sent and is logged as `"unchanged"` (a row is kept so the log lists every instance the save reached). With no record, every set property is sent.
+- **D6, EBRAINS-MATLAB.** Unrelease, retries and listing across spaces are added to EBRAINS-MATLAB by pull requests that its maintainer merges. The kg-sync side waits for those merges.
 
 ## Open questions
 
@@ -193,4 +199,4 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 2. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
 3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
 4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
-5. **`DroppedValueLog` is per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked.
+5. **`DroppedValueLog` and `ReadValueRecord` are per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked, and an `Update` of it sends every set property.
