@@ -6,8 +6,9 @@ function [instances, nextPage] = kglist(type, options)
 %   [instances, nextPage] = kglist(type, Name, Value)
 %
 % Description:
-%   Lists one page of the instances of the given type in a KG space and
-%   returns them as openMINDS instances. Their links are references.
+%   Lists one page of the instances of the given type, in every KG space
+%   the user may read or in one space, and returns them as openMINDS
+%   instances. Their links are references.
 %
 %   With Filter, only the instances whose properties hold the given
 %   values are listed. kglist then runs a KG query for the identifiers of
@@ -26,8 +27,8 @@ function [instances, nextPage] = kglist(type, options)
 % Name-Value Arguments:
 %   Space - KG space to list from
 %       Type: string
-%       Default: the "DefaultSpace" preference. "auto" picks the space the
-%       space configuration names for the type.
+%       Default: "", every space the user may read. "auto" picks the space
+%       the space configuration names for the type.
 %
 %   Stage - Stage to list from: "RELEASED" (default) or "IN_PROGRESS"
 %
@@ -73,7 +74,7 @@ function [instances, nextPage] = kglist(type, options)
 %       or an embedded instance without identifying values.
 %
 % Example:
-%   [people, nextPage] = kglist("Person", Space="common", Size=20);
+%   [people, nextPage] = kglist("Person", Size=20);
 %   while ~isempty(people)
 %       % ... process people ...
 %       [people, nextPage] = nextPage();
@@ -85,7 +86,7 @@ function [instances, nextPage] = kglist(type, options)
 
     arguments
         type (1,1) openminds.enum.Types
-        options.Space (1,1) string = omkg.getpref("DefaultSpace")
+        options.Space (1,1) string = ""
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
         options.Filter (1,1) struct {mustNameProperties(options.Filter, type)}
         options.From (1,1) uint64 = 0
@@ -126,6 +127,9 @@ end
 
 function [kgNodes, numListed] = listNodes(type, space, options)
 % listNodes - One page of the nodes of a type, from the instances endpoint
+%
+%   InstancesClient.listInstances sends no space when space is "", and
+%   the KG then lists every space the user may read.
     request = {"stage", options.Stage, "space", space, "from", options.From, ...
         "Server", options.Server};
     if isfield(options, "Size")
@@ -163,8 +167,11 @@ function [kgNodes, numListed] = listMatchingNodes(type, space, options)
             'an embedded instance must hold its identifying values.'])
     end
 
-    request = {"stage", options.Stage, "from", options.From, ...
-        "restrictToSpaces", space, "Server", options.Server};
+    request = {"stage", options.Stage, "from", options.From, "Server", options.Server};
+    % A query without restrictToSpaces runs over every space the user may read.
+    if space ~= ""
+        request = [request, {"restrictToSpaces", space}];
+    end
     if isfield(options, "Size")
         request = [request, {"size", options.Size}];
     end

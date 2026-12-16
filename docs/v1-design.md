@@ -40,7 +40,7 @@ v1 is reached when three things hold:
 | `kgpull` | `NumLinksToResolve` | `0` | Link levels to download; links beyond stay references. |
 | | `Stage` | `["IN_PROGRESS", "RELEASED"]` | Stages to look in, in order of preference: the draft, else the released version. A pull, edit and save then starts from the latest edits. Reading drafts needs read rights on their space. For one identifier the KG answers a draft the user may not read with HTTP 403, and `InstancesClient.getInstance` tries the next stage only on HTTP 404, so the error is raised. In a bulk request (several identifiers, linked instances) `getInstancesBulk` looks up every instance without data in the next stage. |
 | | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
-| `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
+| `kglist` | `Space` | `""` | KG space; `""` lists every space the user may read, `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Filter` | none | Struct of property names and values; list only instances whose properties hold every value (text compared ignoring case, links by identifier). |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
@@ -67,7 +67,7 @@ Each option is defined once, as a property of an options class: `omkg.internal.P
 | Preference | Default | Meaning |
 | --- | --- | --- |
 | `DefaultServer` | `"preprod"` | KG server used when a call names none. |
-| `DefaultSpace` | `"myspace"` | KG space for `kglist` and for new instances. |
+| `DefaultSpace` | `"myspace"` | KG space for new instances. |
 | `KgOpenMINDSVersion` | `4` | Major openMINDS version the KG uses. |
 | `ControlledInstanceCacheFolder` | `""` (the `omkg` folder under `userpath`) | Folder of the controlled instance lookup file. |
 | `NewInstanceSaveMode` | `"match"` | Default of the `kgsave` option of the same name. |
@@ -169,6 +169,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Release status | `release_status` / `scope` | `Stage` (`kgpull` a preference order, draft first; `kglist` and `kgquery` one stage, `"RELEASED"`) | partial: no session-wide read or curation mode (#52) |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
+| List across spaces | `list` without `space` | `kglist` without `Space` (the default) lists every readable space, with or without `Filter` | done |
 | List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |
 | Count | `count` | none | missing |
 | Look up by name | `by_name` | none | missing |
@@ -197,6 +198,5 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 
 1. **Speed.** About 33 to 36 ms per node in `kgpull` and `kglist`, mostly in openMINDS_MATLAB instance construction. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
 2. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
-3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
-4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
-5. **`DroppedValueLog` and `ReadValueRecord` are per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked, and an `Update` of it sends every set property.
+3. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
+4. **`DroppedValueLog` and `ReadValueRecord` are per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked, and an `Update` of it sends every set property.

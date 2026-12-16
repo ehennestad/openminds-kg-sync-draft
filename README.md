@@ -35,9 +35,10 @@ omkg.startup()
 
 ### Syntax examples
 
-List one page of the people in a KG space:
+List one page of the people in every space you may read, or in one KG space:
 ```matlab
-[persons, nextPage] = kglist("Person", Space="common", Size=20)
+[persons, nextPage] = kglist("Person", Size=20)
+persons = kglist("Person", Space="common", Size=20)
 ```
 
 List only the instances whose properties hold given values (text is compared ignoring case):
@@ -72,7 +73,7 @@ Delete instances:
 kgdelete(someInstance)
 ```
 
-Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:
+Preferences hold the default server, the space for new instances and the default of `kgsave`'s `NewInstanceSaveMode`:
 ```matlab
 omkg.setpref("DefaultSpace", "myspace")
 omkg.getpref("DefaultServer")
