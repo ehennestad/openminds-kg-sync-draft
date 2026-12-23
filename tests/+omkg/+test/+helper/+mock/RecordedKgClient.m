@@ -19,7 +19,7 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
 %   recorded nodes with the requested identifiers, taken from every
 %   recorded page. A node the recording does not hold is missing: a single
 %   request errors with the client's NotFound identifier, a bulk request
-%   leaves it out.
+%   leaves it out. RequestedIdentifiers records the identifiers asked for.
 %
 %   Example:
 %       client = omkg.test.helper.mock.RecordedKgClient(recordingFolder);
@@ -31,6 +31,9 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
 
         % Short type names that have a recorded list page
         TypeNames (1,:) string = string.empty(1, 0)
+
+        % Identifiers given to getInstance and getInstancesBulk, in order
+        RequestedIdentifiers (1,:) string = string.empty(1, 0)
     end
 
     properties (Access = private)
@@ -66,15 +69,12 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
         end
 
         function result = getInstance(obj, identifier, varargin)
-            kgIRI = toKgIRI(identifier);
-            if ~isKey(obj.NodesById, kgIRI)
-                error('EBRAINS:KG_API:getInstance:NotFound', ...
-                    'The recording holds no instance with the identifier "%s".', kgIRI)
-            end
-            result = obj.NodesById(kgIRI);
+            obj.RequestedIdentifiers(end+1) = identifier;
+            result = obj.getNode(identifier);
         end
 
         function [result, missingIds] = getInstancesBulk(obj, identifiers, varargin)
+            obj.RequestedIdentifiers = [obj.RequestedIdentifiers, reshape(string(identifiers), 1, [])];
             options = struct(varargin{2:end});
             if isfield(options, "RawOutput") && options.RawOutput
                 % The response text: one entry per recorded identifier
@@ -90,7 +90,7 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
                 return
             end
             if isscalar(identifiers)
-                result = obj.getInstance(identifiers);
+                result = obj.getNode(identifiers);
                 missingIds = string.empty(1, 0);
                 return
             end
@@ -112,6 +112,15 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
     end
 
     methods (Access = private)
+        function result = getNode(obj, identifier)
+            kgIRI = toKgIRI(identifier);
+            if ~isKey(obj.NodesById, kgIRI)
+                error('EBRAINS:KG_API:getInstance:NotFound', ...
+                    'The recording holds no instance with the identifier "%s".', kgIRI)
+            end
+            result = obj.NodesById(kgIRI);
+        end
+
         function loadRecording(obj)
             requests = readtable(fullfile(obj.RecordingFolder, "requests.csv"), ...
                 'TextType', 'string', 'Delimiter', ',');
