@@ -13,7 +13,7 @@ v1 is reached when three things hold:
 ## Requirements
 
 - openMINDS_MATLAB v1 (developed on `main` of `ehennestad/openMINDS_MATLAB`; see `requirements.txt`).
-- EBRAINS-MATLAB (`ebrains.kg.api.InstancesClient`, `ebrains.kg.api.QueriesClient`) for HTTP and authentication.
+- EBRAINS-MATLAB (`ebrains.kg.api.InstancesClient`, `ebrains.kg.api.QueriesClient`) for HTTP and authentication, and `ebrains.bucket.sync.fromBucket` and `ebrains.bucket.createVirtualBucket` for the files `kgdownload` reads from the data-proxy.
 - The openMINDS model version the KG uses, selected with `openminds.selectModelVersion`. The `KgOpenMINDSVersion` preference names it (default 4, i.e. `"v4.0"`); every public function calls `omkg.internal.checkEnvironment`, which errors with `OMKG:checkEnvironment:OpenMindsVersionMismatch` when another version is active.
 
 ## Public API
@@ -27,10 +27,12 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgpull(identifiers, Name=Value)` | Download instances by KG identifier (UUID or KG IRI). The second output is a table of the KG instances that link to each requested instance. |
 | `kglist(type, Name=Value)` | List one page of the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgcount(type, Name=Value)` | Count the instances of an openMINDS type, optionally only those whose properties hold given values. |
+| `kgdownload(target, folder, Name=Value)` | Download the files of a dataset version (or of a dataset with one version) from the data-proxy bucket of its file repository, or create empty placeholders for them. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched, payload). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.curation.release(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
+| `omkg.curation.unrelease(target, Name=Value)` | Withdraw the released version of instances; they stay as drafts. A released instance must be unreleased before it can be deleted or moved. |
 | `omkg.curation.move(target, space, Name=Value)` | Move instances to another KG space. They keep their KG identifiers; a released instance cannot be moved. |
 | `omkg.curation.releaseStatus(target, Name=Value)` | The release status of each instance itself: `"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`. |
 | `kgspaces(Name=Value)` | List the KG spaces the user can read, with the user's permissions in each, as a table. |
@@ -47,13 +49,16 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgpull` | `NumLinksToResolve` | `0` | Link levels to download; links beyond stay references. |
 | | `Stage` | `["IN_PROGRESS", "RELEASED"]` | Stages to look in, in order of preference: the draft, else the released version. A pull, edit and save then starts from the latest edits. Reading drafts needs read rights on their space. Every instance is read through the bulk endpoint, which leaves out a draft the user may not read, and is then looked up in the next stage. A single identifier is read that way too (see [Read path](#read-path)), and one that no stage returns raises `OMKG:kgpull:NothingRead`. |
 | | `Server`, `Client` | preference, new client | KG server; API client (tests pass a mock). |
-| `kglist` | `Space` | `DefaultSpace` preference | KG space; `"auto"` picks the space from the space table. |
+| `kglist` | `Space` | `""` | KG space; `""` lists every space the user may read, `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Filter` | none | Struct of property names and values; list only instances whose properties hold every value (text compared ignoring case, links by identifier). |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
-| `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
+| `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` (`Space` `""`: every readable space) | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | |
+| `kgdownload` | `Virtual` | `false` | Create empty placeholder files (`ebrains.bucket.createVirtualBucket`) instead of downloading (`ebrains.bucket.sync.fromBucket`). |
+| | `DryRun` | `false` | List the files a download would fetch; not with `Virtual`. |
+| | `Server`, `Client`, `BucketClient` | preference, new clients | `BucketClient` is the data-proxy client. |
 | `kgquery` | `Parameters` | none | Values of the query's filter parameters, a struct. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
@@ -66,7 +71,7 @@ The functions for reading and writing instances are at the top level. The functi
 | | `Client`, `QueryClient`, `Verbose` | new clients, `true` | |
 | | `DryRun` | `false` | Run queries and checks, log the writes with their payloads, write nothing. |
 | `kgdelete` | `Server`, `Client`, `Verbose` | preference, new client, `true` | |
-| `omkg.curation.release`, `omkg.curation.releaseStatus`, `omkg.curation.move` | `Server`, `Client` | preference, new client | |
+| `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus`, `omkg.curation.move` | `Server`, `Client` | preference, new client | |
 | `kgspaces` | `Server`, `Client` | preference, new `SpacesClient` | |
 
 `omkg.KGMetadataStore` takes `Identifiers` (the instances `load` downloads), the options of `kgpull` and the options of `kgsave`, all fixed when the store is created. `kgpull` and `kgsave` are for instances; the store is for a whole collection.
@@ -78,7 +83,7 @@ Each option is defined once, as a property of an options class: `omkg.internal.P
 | Preference | Default | Meaning |
 | --- | --- | --- |
 | `DefaultServer` | `"preprod"` | KG server used when a call names none. |
-| `DefaultSpace` | `"myspace"` | KG space for `kglist` and for new instances. |
+| `DefaultSpace` | `"myspace"` | KG space for new instances. |
 | `KgOpenMINDSVersion` | `4` | Major openMINDS version the KG uses. |
 | `ControlledInstanceCacheFolder` | `""` (the `omkg` folder under `userpath`) | Folder of the controlled instance lookup file. |
 | `NewInstanceSaveMode` | `"match"` | Default of the `kgsave` option of the same name. |
@@ -92,6 +97,9 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:checkEnvironment:OpenMindsVersionMismatch` | The active openMINDS model version is not the one `KgOpenMINDSVersion` names. |
 | `OMKG:kgpull:NothingRead` | None of the requested instances could be read. |
 | `OMKG:Filter:InvalidFilter` | A `Filter` value of `kglist` or `kgcount` cannot be matched in a KG query: an empty value, a linked instance without a KG identifier, or an embedded instance without identifying values. |
+| `OMKG:kgdownload:SeveralVersions` | `kgdownload` was given a dataset with several versions; the message lists them. |
+| `OMKG:kgdownload:NoRepository` | The dataset version has no file repository, or it could not be read. |
+| `OMKG:kgdownload:UnsupportedRepository` | The repository IRI is neither a data-proxy bucket nor a CSCS object store container. |
 | `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
@@ -177,9 +185,10 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Read by id | `KGObject.from_id`, `from_uuid`, `from_uri` | `kgpull` | done |
 | Read several at once | per id | `kgpull(identifiers)`, one bulk request | done |
 | Follow links | `follow_links` | `NumLinksToResolve` | done |
-| Release status | `release_status` / `scope` per call | `Stage` per call (`kgpull` a preference order, draft first; `kglist`, `kgcount` and `kgquery` one stage, `"RELEASED"`) | done per call, no session-wide mode (see [Release status per call](#release-status-per-call)); `kglist` and `kgquery` have no counterpart of `"any"`, which merges both stages |
+| Release status | `release_status` / `scope` per call | `Stage` per call (`kgpull` a preference order, draft first; `kglist`, `kgcount` and `kgquery` one stage, `"RELEASED"`) | done per call, no session-wide mode (see [Release status per call](#release-status-per-call)); fairgraph's `"any"`, which merges both stages in one listing, is not in v1 (D8): `kglist` and `kgquery` read one stage per call |
 | Controlled terms | links to the `controlled` space | read from the local openMINDS library | done |
 | Embedded and mixed-type values | yes | yes | done |
+| List across spaces | `list` without `space` | `kglist` without `Space` (the default) lists every readable space, with or without `Filter` | done |
 | List with filters | `list(**filters)`, several filters | `kglist(type, Filter=struct(...))`, several filters, equals only, on literals, links and embedded instances | done; no `"contains"` or other operators, no filters across links |
 | Count | `count` | `kgcount(type, Space=, Stage=, Filter=)` | done; with `Filter` the matches are counted 1000 per request, so N matches take ceil(N/1000) + 1 requests, because `QueriesClient.runDynamicQuery` does not return the total the KG reports |
 | Look up by name | `by_name` | `kglist` with `Filter` on the name property, such as `kglist("Dataset", Filter=struct("fullName", "My dataset"))` | done via `kglist` `Filter`; equals ignoring case only, no `"contains"` or `"within"` |
@@ -191,10 +200,11 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
 | Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
-| Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | partial (#11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
-| Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.releaseStatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
+| Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
+| Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus` (the status as text, not a logical) | done |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgspaces()`, a table of names and permissions; `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | done for listing and moving; `configure_space` is not added: kg-core marks the space specification and type assignment endpoints `@Admin`, and fairgraph calls them through its admin client. Seeding the space table from the KG is #19 |
-| Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
+| Download files | `DatasetVersion.download`, `File.download`, `accept_terms_of_use` | `kgdownload(target, folder)`: the files of the repository's data-proxy bucket, resumable, or placeholders with `Virtual=true` | done for dataset versions; no download of a single file; no terms-of-use prompt (fairgraph's is a question it asks itself, which the data-proxy does not check for public data) |
+| Retries | `retry_on_connection_error` with backoff | the EBRAINS-MATLAB clients: a read is sent again after a 429, 502, 503 or 504 response or a timeout, a PUT or DELETE after a 429 or 503, up to `MaxRetries` times (default 3) with a delay of `RetryDelay` seconds (default 1) that doubles each time | done in EBRAINS-MATLAB; a POST, such as creating an instance, is not sent again |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
 
@@ -211,11 +221,13 @@ fairgraph has no session-wide stage either: each read takes `release_status`, de
 - **D4, read stage.** `kgpull` and the store read `["IN_PROGRESS", "RELEASED"]` by default, so a pull, edit and save starts from the latest edits. `kglist` and `kgquery` read one stage, `"RELEASED"`.
 - **D5, what Update sends.** Only the properties changed since the instance was read or last saved in this session; an instance with no change is not sent and is logged as `"unchanged"` (a row is kept so the log lists every instance the save reached). With no record, every set property is sent.
 - **D6, EBRAINS-MATLAB.** Unrelease, retries and listing across spaces are added to EBRAINS-MATLAB by pull requests that its maintainer merges. The kg-sync side waits for those merges.
+- **D7, curation namespace.** The functions that change an instance's release status or space are in `omkg.curation`; the top level holds the functions that read and write instances.
+- **D8, not in v1.** fairgraph's `"any"` stage and generated queries (#11) are not in v1. `kglist`, `kgcount` and `kgquery` take one `Stage` per call; `kgquery` runs a stored query or a query specification the user writes.
+- **D9, kgdownload.** `kgdownload(datasetVersion, folder)` downloads every file by default; `Virtual=true` creates empty placeholders instead. fairgraph downloads one zip archive from `data.kg.ebrains.eu`; `kgdownload` syncs the files from the data-proxy, so an interrupted download continues and a second run fetches only what changed.
 
 ## Open questions
 
 1. **Speed.** About 33 to 36 ms per node in `kgpull` and `kglist`, mostly in openMINDS_MATLAB instance construction. Candidates: fewer objects per reference, cheaper `fromStruct` and listener setup.
 2. **Embedded where a link is expected, and the reverse** (limitations 6 and 7 of the real-document survey). Not handled; such values are dropped and logged.
-3. **`kglist` across all spaces** needs `listInstances` without a space in EBRAINS-MATLAB.
-4. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
-5. **`DroppedValueLog` and `ReadValueRecord` are per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked, and an `Update` of it sends every set property.
+3. **`omkg.downloadControlledInstances` covers controlled-term types only**, while library instances include licenses and atlas versions; its help still mentions the removed identity preference.
+4. **`DroppedValueLog` and `ReadValueRecord` are per MATLAB session.** An instance pulled in another session and saved with `Replace` is not checked, and an `Update` of it sends every set property.

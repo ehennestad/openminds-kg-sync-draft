@@ -72,6 +72,15 @@ classdef KglistTest < matlab.unittest.TestCase
                 'Next page should start where the first page ended');
         end
 
+        function testListsEveryReadableSpaceByDefault(testCase)
+            % listInstances sends no space for "", and the KG then lists
+            % every space the user may read.
+            kglist(openminds.enum.Types.Person, Client=testCase.MockClient);
+
+            call = testCase.MockClient.getLastCallFor('listInstances');
+            testCase.verifyEqual(call.options.requiredParams.space, "")
+        end
+
         function testNextPageKeepsRequestOptions(testCase)
             % The next page is requested with the same space, stage,
             % server and client as the first page

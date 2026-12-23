@@ -6,7 +6,8 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
-% - releaseInstance, getReleaseStatus (for omkg.curation.release, omkg.curation.releaseStatus)
+% - releaseInstance, unreleaseInstance, getReleaseStatus (for omkg.curation.release,
+%   omkg.curation.unrelease, omkg.curation.releaseStatus)
 % - moveInstance (for omkg.curation.move)
 % - getInstancesBulk (for kgpull link resolution)
 %
@@ -150,7 +151,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 type  (1,1) string
                 requiredParams.stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
-                requiredParams.space (1,1) string {mustBeNonzeroLengthText} = "dataset"
+                requiredParams.space (1,1) string = ""
                 optionalParams.?ebrains.kg.query.ReturnOptions
                 optionalParams.searchByLabel          string
                 optionalParams.filterProperty         string
@@ -327,6 +328,17 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             obj.recordCall('releaseInstance', {identifier}, struct('optionalParams', optionalParams, 'serverOptions', serverOptions));
             obj.checkForError('releaseInstance');
             result = [];
+        end
+
+        function unreleaseInstance(obj, identifier, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('unreleaseInstance', {identifier}, struct('serverOptions', serverOptions));
+            obj.checkForError('unreleaseInstance');
         end
 
         function result = getReleaseStatus(obj, identifier, requiredParams, serverOptions)
