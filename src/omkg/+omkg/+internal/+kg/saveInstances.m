@@ -57,5 +57,6 @@ function [ids, log] = saveInstances(instances, options)
             throw(saveError.addCause(ME))
         end
     end
+    writer.warnAboutUnsavedObjects(instances)
     log = writer.Log;
 end

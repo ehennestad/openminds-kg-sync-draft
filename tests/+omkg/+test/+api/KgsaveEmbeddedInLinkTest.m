@@ -112,12 +112,25 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEmbeddedContentType(testCase.lastPayload('replaceInstance'), "text/markdown")
         end
 
-        function testObjectIsNotSavedOnItsOwn(testCase)
+        function testSavingOnlyTheObjectWarns(testCase, DryRun)
+            webResource = testCase.pullWebResource();
+            webResource.format.name = "text/plain";
+
+            [~, log] = testCase.verifyWarning( ...
+                @() testCase.save(webResource.format, DryRun=DryRun), ...
+                'OMKG:kgsave:EmbeddedObjectNotSaved');
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(height(log), 0)
+        end
+
+        function testObjectSavedWithItsParentDoesNotWarn(testCase)
             % A collection hands the store the linked instances of its
             % nodes as nodes of their own.
             webResource = testCase.pullWebResource();
 
-            [~, log] = testCase.save({webResource.format, webResource});
+            [~, log] = testCase.verifyWarningFree( ...
+                @() testCase.save({webResource.format, webResource}));
 
             testCase.verifyNothingWritten()
             testCase.verifyEqual(log.Type, "WebResource")

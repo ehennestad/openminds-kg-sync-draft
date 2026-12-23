@@ -20,8 +20,10 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %
 %   An object that the KG embeds in a property openMINDS defines as a link
 %   is written as it was read: inside the instance that holds it, and not
-%   as an instance of its own. Its identifier starts with "_:embedded-". To
-%   store a link instead, assign a new instance to the property.
+%   as an instance of its own. Its identifier starts with "_:embedded-".
+%   Saving it without the instance that holds it writes nothing and gives
+%   the warning OMKG:kgsave:EmbeddedObjectNotSaved. To store a link instead,
+%   assign a new instance to the property.
 %
 % Input Arguments:
 %   openmindsInstance - openMINDS instances to save

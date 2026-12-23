@@ -101,7 +101,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % does not run them again.
         MatchedIdentifiers
 
-        % KG IRIs of the instances this store has written. An instance
+        % Identifiers of the instances this store has written, also those
+        % written embedded in the instance that holds them. An instance
         % that several saved instances link to is reached once through
         % each of them, and is written only the first time.
         SavedIdentifiers
@@ -194,7 +195,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
             if options.IsEmbedded
                 id = instance.id;
-                % Embedded instances are not saved on their own.
+                % Embedded instances are not saved on their own. The
+                % identifier is kept for warnAboutUnsavedObjects.
+                obj.SavedIdentifiers(char(string(id))) = true;
             else
                 instanceID = string(instance.id);
                 jsonDoc = instance.serialize("Serializer", obj.Serializer);
@@ -232,6 +235,34 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 end
                 obj.SavedIdentifiers(char(string(id))) = true;
             end
+        end
+
+        function warnAboutUnsavedObjects(obj, instances)
+        % warnAboutUnsavedObjects - Warn about embedded objects that were given without their parent
+        %
+        %   Call after the instances were saved. An object that the KG
+        %   embeds in a link property (omkg.internal.isObjectEmbeddedInLink)
+        %   is only written with the instance that holds it. The warning
+        %   OMKG:kgsave:EmbeddedObjectNotSaved lists each such object in
+        %   instances that no saved instance holds.
+            arguments
+                obj (1,1) omkg.internal.KGInstanceWriter
+                instances (1,:) cell
+            end
+
+            isUnsaved = cellfun(@(instance) omkg.internal.isObjectEmbeddedInLink(instance) ...
+                && ~isKey(obj.SavedIdentifiers, char(string(instance.id))), instances);
+            if ~any(isUnsaved)
+                return
+            end
+
+            names = cellfun(@(instance) string(sprintf('  %s "%s"', ...
+                class(instance), string(instance))), instances(isUnsaved));
+            warning("OMKG:kgsave:EmbeddedObjectNotSaved", ...
+                ['kgsave does not save embedded objects on their own. These ', ...
+                'objects were not saved:\n%s\nThey are embedded in another ', ...
+                'instance in the KG. Save the instance that holds them instead.'], ...
+                strjoin(names, newline))
         end
 
         function assertReplaceKeepsValues(obj, instances)
