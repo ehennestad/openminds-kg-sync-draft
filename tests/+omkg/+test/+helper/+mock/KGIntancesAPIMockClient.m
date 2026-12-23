@@ -600,18 +600,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
     methods (Access = private)
         function page = selectPage(obj, list, optionalParams)
             % selectPage - The slice of the full list a paged request asks for
+            %
+            %   Like kg-core, a request without size gets the whole list,
+            %   whatever its from: kg-core applies from and size together,
+            %   as one LIMIT clause, and only when size is given.
             if ~iscell(list)
                 list = num2cell(list);
             end
             list = reshape(list, 1, []);
 
             from = 0;
-            if isfield(optionalParams, 'from')
-                from = double(optionalParams.from);
-            end
             pageSize = numel(list);
             if isfield(optionalParams, 'size')
                 pageSize = double(optionalParams.size);
+                if isfield(optionalParams, 'from')
+                    from = double(optionalParams.from);
+                end
             end
             pageSize = min(pageSize, obj.ListPageSizeCap);
 

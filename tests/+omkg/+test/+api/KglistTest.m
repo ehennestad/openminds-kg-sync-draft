@@ -158,6 +158,38 @@ classdef KglistTest < matlab.unittest.TestCase
                 'No instance should be listed twice');
         end
 
+        function testDefaultSizeIsSent(testCase)
+            % The KG returns every instance of a request without size
+            kglist(openminds.enum.Types.Person, Client=testCase.MockClient);
+
+            call = testCase.MockClient.getLastCallFor('listInstances');
+            testCase.verifyEqual(call.options.optionalParams.size, uint64(100))
+        end
+
+        function testDocumentedPagingLoopEndsWithoutSize(testCase)
+            % The KG ignores from in a request without size, so without a
+            % default size the next page would hold the same instances
+            type = openminds.enum.Types.Person;
+            numInstances = 150;
+            pagedClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            pagedClient.setPagedListResponse(...
+                omkg.test.api.KglistTest.createSampleKgData(numInstances));
+
+            maxPages = 3;
+            numListed = 0;
+            numPages = 0;
+            [people, nextPage] = kglist(type, 'Client', pagedClient);
+            while ~isempty(people) && numPages < maxPages
+                numListed = numListed + numel(people);
+                numPages = numPages + 1;
+                [people, nextPage] = nextPage();
+            end
+
+            testCase.verifyEmpty(people, 'The loop should end at the first empty page');
+            testCase.verifyEqual(numListed, numInstances)
+            testCase.verifyEqual(numPages, 2, 'Expected pages of 100 and 50 instances');
+        end
+
         function testEmptyResponse(testCase)
             % Test handling of empty response from API
             type = openminds.enum.Types.Person;
