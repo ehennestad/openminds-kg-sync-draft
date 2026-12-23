@@ -44,8 +44,9 @@ function [ids, log] = saveInstances(instances, options)
         'Verbose', options.Verbose, ...
         'DryRun', options.DryRun);
 
-    % A dry run leaves every identifier as it was, also when it fails
-    cleanup = onCleanup(@() writer.restoreIdentifiers()); %#ok<NASGU>
+    % A dry run leaves the instances as they were, also when it fails
+    cleanup = onCleanup(@() writer.undoLocalChanges());
+    writer.detachEmbeddedObjects(instances)
 
     writer.assertReplaceKeepsValues(instances)
 
@@ -62,7 +63,7 @@ function [ids, log] = saveInstances(instances, options)
     end
     writer.warnAboutUnsavedObjects(instances)
     if options.DryRun
-        writer.restoreIdentifiers()
+        writer.undoLocalChanges()
         ids = reshape(cellfun(@(instance) string(instance.id), instances), 1, []);
     end
     log = writer.Log;

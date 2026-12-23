@@ -28,8 +28,8 @@ classdef KGDeserializer < openminds.base.Deserializer
 %         text that is not a date (such as a year alone) is dropped;
 %       * an empty value (null, "", []) is dropped.
 %   - An object embedded in a property that openMINDS defines as a link is
-%     given a blank node identifier that marks it, so that kgsave writes it
-%     back as an embedded object (omkg.internal.isObjectEmbeddedInLink).
+%     given a blank node identifier. openMINDS cannot build a controlled
+%     term without one.
 %   - A node whose type the active openMINDS version does not have is
 %     skipped.
 %
@@ -96,8 +96,14 @@ classdef KGDeserializer < openminds.base.Deserializer
         %
         %   The values of each instance read are kept in
         %   omkg.internal.ReadValueRecord, so that kgsave with SaveMode
-        %   Update can send only the properties changed since.
+        %   Update can send only the properties changed since. Where the
+        %   KG embeds an object in a link property is kept in
+        %   omkg.internal.EmbeddedObjectRecord, so that kgsave writes it
+        %   back embedded.
             instances = deserialize@openminds.base.Deserializer(obj, data);
+            % The values are recorded as kgsave would send them, which
+            % depends on the embedded objects, so those come first.
+            omkg.internal.EmbeddedObjectRecord.instance().recordInstances(instances);
             omkg.internal.ReadValueRecord.instance().recordInstances(instances);
         end
     end
@@ -221,8 +227,7 @@ classdef KGDeserializer < openminds.base.Deserializer
                     keep(j) = ~isempty(items{j});
                     if keep(j) && ~isfield(item, 'at_id') ...
                             && metaType.isPropertyWithLinkedType(propertyName)
-                        items{j}.at_id = char(omkg.internal.constants.EmbeddedObjectIdPrefix ...
-                            + matlab.lang.internal.uuid());
+                        items{j}.at_id = char("_:" + matlab.lang.internal.uuid());
                     end
                 elseif isTextScalar(item) && metaType.isPropertyWithLinkedType(propertyName)
                     [items{j}, keep(j)] = obj.textToLink(item, documentId, itemPath);

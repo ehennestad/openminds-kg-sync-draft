@@ -43,6 +43,8 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.addTeardown(@() omkg.internal.ControlledInstanceCache.instance('Reset', true));
             omkg.internal.ReadValueRecord.instance(Reset=true);
             testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
+            omkg.internal.EmbeddedObjectRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.EmbeddedObjectRecord.instance(Reset=true));
             omkg.internal.DroppedValueLog.instance(Reset=true);
             testCase.addTeardown(@() omkg.internal.DroppedValueLog.instance(Reset=true));
 
@@ -145,6 +147,80 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1)
             format = testCase.lastPayload('updateInstance').(testCase.PropertyPrefix + "format");
             testCase.verifyEqual(string(format.x_id), string(webResource.format.id))
+        end
+
+        function testObjectAssignedToAnotherInstanceIsLinkedThere(testCase)
+            webResource = testCase.pullWebResource();
+            object = webResource.format;
+            other = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/other.md", 'format', object);
+
+            [~, log] = testCase.save({other, webResource}, NewInstanceSaveMode="create");
+
+            testCase.verifyEqual(log.Type, ["ContentType"; "WebResource"; "WebResource"])
+            testCase.verifyEqual(log.Action, ["create"; "create"; "unchanged"])
+            format = testCase.lastPayload('createNewInstanceWithId').(testCase.PropertyPrefix + "format");
+            testCase.verifyEqual(string(format.x_id), log.Identifier(1))
+            testCase.verifyEqual(string(other.format.id), log.Identifier(1))
+            testCase.verifyEqual(other.format.name, "text/markdown")
+            testCase.verifyTrue(startsWith(webResource.format.id, "_:"), ...
+                'The object in the instance it was read from must stay embedded')
+
+            % Also in a later save
+            [~, log] = testCase.save(webResource);
+            testCase.verifyEqual(log.Action, "unchanged")
+        end
+
+        function testDryRunLeavesAnAssignedObjectInPlace(testCase)
+            webResource = testCase.pullWebResource();
+            other = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/other.md", 'format', webResource.format);
+
+            [~, log] = testCase.save(other, NewInstanceSaveMode="create", DryRun=true);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Type, ["ContentType"; "WebResource"])
+            testCase.verifyTrue(other.format == webResource.format)
+        end
+
+        function testReplaceChecksAnAssignedObject(testCase)
+            % Linked, the object can match a KG instance as any new one can
+            webResource = testCase.pullWebResource();
+            other = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/other.md", 'format', webResource.format);
+            other.id = testCase.DatasetVersionIri;
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+            node = testCase.createContentTypeKgNode();
+            node.http___schema_org_identifier = {char(testCase.ContentTypeIri)};
+            testCase.MockClient.setInstanceResponse(node);
+
+            testCase.verifyError(@() testCase.save(other, SaveMode="Replace"), ...
+                'OMKG:KGMetadataStore:ReplaceOnMatchedInstance')
+
+            testCase.verifyNothingWritten()
+        end
+
+        function testObjectHasAnOrdinaryBlankNodeIdentifier(testCase)
+            webResource = testCase.pullWebResource();
+            testCase.verifyMatches(webResource.format.id, "^_:[0-9a-fA-F-]{36}$")
+        end
+
+        function testEmbeddedControlledTermIsKept(testCase)
+            node = struct();
+            node.x_id = testCase.WebResourceIri;
+            node.x_type = {'https://openminds.om-i.org/types/SubjectState'};
+            term = struct();
+            term.x_type = {'https://openminds.om-i.org/types/AgeCategory'};
+            term.(testCase.PropertyPrefix + "name") = 'adult';
+            node.(testCase.PropertyPrefix + "ageCategory") = term;
+            testCase.MockClient.setInstanceResponse(node);
+            state = kgpull(testCase.WebResourceIri, Client=testCase.MockClient);
+            testCase.assertEqual(state.ageCategory.name, "adult")
+
+            [~, log] = testCase.save(state);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Action, "unchanged")
         end
 
         function testObjectNextToALinkInAMixedTypeList(testCase)

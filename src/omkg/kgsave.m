@@ -22,10 +22,14 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %
 %   An object that the KG embeds in a property openMINDS defines as a link
 %   is written as it was read: inside the instance that holds it, and not
-%   as an instance of its own. Its identifier starts with "_:embedded-".
-%   Saving it without the instance that holds it writes nothing and gives
-%   the warning OMKG:kgsave:EmbeddedObjectNotSaved. To store a link instead,
-%   assign a new instance to the property.
+%   as an instance of its own. Saving it without the instance that holds it
+%   writes nothing and gives the warning
+%   OMKG:kgsave:EmbeddedObjectNotSaved. To store a link instead, assign a
+%   new instance to the property. When the object is assigned to another
+%   instance or property, that property gets a copy of it, which is saved
+%   and linked like any new instance. This holds for objects read in this
+%   MATLAB session; in an instance loaded from a MAT file, the object is
+%   saved as a new instance and linked.
 %
 % Input Arguments:
 %   openmindsInstance - openMINDS instances to save

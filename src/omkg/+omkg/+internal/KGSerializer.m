@@ -9,8 +9,8 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
 %   out, the property keeps its KG value when an instance is updated.
 %
 %   The reverse, an object that was read embedded in a property openMINDS
-%   defines as a link (omkg.internal.isObjectEmbeddedInLink), is written
-%   embedded, as it was read.
+%   defines as a link, is written embedded in the property it was read from
+%   (see omkg.internal.EmbeddedObjectRecord).
 
 % Todo:
 %
@@ -45,10 +45,11 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
 
     methods (Access = protected)
         function values = doForLinkedEdge(obj, parentNode, propertyName, children)
-        % doForLinkedEdge - A link per child, or the child itself if it was read embedded
+        % doForLinkedEdge - A link per child, or the child itself if it was read embedded here
+            record = omkg.internal.EmbeddedObjectRecord.instance();
             values = cell(1, numel(children));
             for i = 1:numel(children)
-                if omkg.internal.isObjectEmbeddedInLink(children{i})
+                if record.isEmbeddedIn(parentNode, propertyName, children{i})
                     value = obj.transform(children{i});
                     if isfield(value, 'at_id')
                         value = rmfield(value, 'at_id');

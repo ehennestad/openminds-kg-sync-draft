@@ -12,7 +12,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %   - Serialized inline within parent instance
 %   - Not saved as separate KG instances
 %   - The same holds for an object the KG embeds in a property that
-%     openMINDS defines as a link (see omkg.internal.isObjectEmbeddedInLink)
+%     openMINDS defines as a link (see omkg.internal.EmbeddedObjectRecord),
+%     in the property it was read from. detachEmbeddedObjects replaces it by
+%     a copy in every other link property, and the copy is saved and linked
+%     like any new instance.
 %
 % LIBRARY INSTANCES:
 %   - Never written. An instance is one when its identifier is an
@@ -46,7 +49,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %   instances endpoint and no instance is given a new identifier. An
 %   instance that matches a library instance holds the openMINDS IRI while
 %   the dry run runs, so that the payloads link to it as a real save does.
-%   restoreIdentifiers then gives it back the identifier it had.
+%   undoLocalChanges then gives it back the identifier it had, and undoes
+%   the changes of detachEmbeddedObjects.
 %
 % REPLACE:
 %   With SaveMode Replace, assertReplaceKeepsValues refuses, before
@@ -116,8 +120,12 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         SavedIdentifiers
 
         % The instances that a dry run gave the openMINDS IRI of a library
-        % instance, and the identifiers they had. See restoreIdentifiers.
+        % instance, and the identifiers they had. See undoLocalChanges.
         ChangedInstances = struct('Instance', {}, 'Identifier', {})
+
+        % The properties detachEmbeddedObjects changed in a dry run, and
+        % the values they had. See undoLocalChanges.
+        ChangedProperties = struct('Instance', {}, 'PropertyName', {}, 'Value', {})
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         DryRun (1,1) logical = false
@@ -170,7 +178,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             % An object read embedded in a link property is part of the
             % instance that holds it, and is only written with it.
             if instance.isReference() || isLibraryInstance(instance) || ...
-                    (~options.IsEmbedded && omkg.internal.isObjectEmbeddedInLink(instance)) || ...
+                    (~options.IsEmbedded && obj.wasReadEmbedded(instance)) || ...
                     (~options.IsEmbedded && isKey(obj.SavedIdentifiers, char(string(instance.id))))
                 id = instance.id;
                 return
@@ -195,8 +203,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     % to the KG UUID of that instance.
                     continue
                 end
-                isEmbeddedInLink = omkg.internal.isObjectEmbeddedInLink(currentValue);
-                currentValue.save(obj, 'IsEmbedded', isEmbeddedInLink);
+                % After detachEmbeddedObjects, an object that was read
+                % embedded is only in the property it was read from.
+                currentValue.save(obj, 'IsEmbedded', obj.wasReadEmbedded(currentValue));
             end
 
             % Recursively save embedded types
@@ -208,7 +217,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             if options.IsEmbedded
                 id = instance.id;
                 % Embedded instances are not saved on their own.
-                if omkg.internal.isObjectEmbeddedInLink(instance)
+                if obj.wasReadEmbedded(instance)
                     % Kept for warnAboutUnsavedObjects
                     obj.SavedIdentifiers(char(string(id))) = true;
                 end
@@ -245,7 +254,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 % A dry run leaves the instance's identifier as it is, so
                 % that a later save does not take a KG instance that was
                 % never written for an existing one. The IRI of a library
-                % instance is kept until restoreIdentifiers is called.
+                % instance is kept until undoLocalChanges is called.
                 if obj.DryRun && isLibraryMatch
                     obj.ChangedInstances(end+1) = struct( ...
                         'Instance', instance, 'Identifier', instance.id);
@@ -259,8 +268,60 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             end
         end
 
-        function restoreIdentifiers(obj)
-        % restoreIdentifiers - Undo the identifiers a dry run gave to instances
+        function detachEmbeddedObjects(obj, instances)
+        % detachEmbeddedObjects - Replace embedded objects that were assigned to another link property
+        %
+        %   Call before the instances are checked and saved. An object that
+        %   the KG embeds in a link property stays embedded only in the
+        %   instance and property it was read from. Everywhere else in the
+        %   graph of instances it is replaced by a copy with an identifier
+        %   of its own, which is saved and linked like any new instance.
+        %   The copy keeps the original as it is: saving gives an instance
+        %   a KG identifier, and the original has none.
+            arguments
+                obj (1,1) omkg.internal.KGInstanceWriter
+                instances (1,:) cell
+            end
+
+            record = omkg.internal.EmbeddedObjectRecord.instance();
+            copies = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            visited = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+            pending = instances;
+            while ~isempty(pending)
+                instance = pending{end};
+                pending(end) = [];
+                identifier = char(string(instance.id));
+                if instance.isReference() || isKey(visited, identifier) || isLibraryInstance(instance)
+                    continue
+                end
+                visited(identifier) = true;
+
+                for propertyName = reshape(string(fieldnames(instance.LINKED_PROPERTIES)), 1, [])
+                    children = omkg.internal.listChildren(instance, propertyName);
+                    isMoved = cellfun(@(child) record.isRecorded(child) ...
+                        && ~record.isEmbeddedIn(instance, propertyName, child), children);
+                    if any(isMoved)
+                        for i = find(isMoved)
+                            childIdentifier = char(string(children{i}.id));
+                            if ~isKey(copies, childIdentifier)
+                                copies(childIdentifier) = copyInstance(children{i});
+                            end
+                            children{i} = copies(childIdentifier);
+                        end
+                        if obj.DryRun
+                            obj.ChangedProperties(end+1) = struct('Instance', instance, ...
+                                'PropertyName', propertyName, 'Value', {{instance.(propertyName)}});
+                        end
+                        setChildren(instance, propertyName, children)
+                    end
+                    pending = [pending, children]; %#ok<AGROW>
+                end
+                pending = [pending, instance.getEmbeddedInstances()]; %#ok<AGROW>
+            end
+        end
+
+        function undoLocalChanges(obj)
+        % undoLocalChanges - Undo what a dry run changed in the local instances
         %
         %   Call at the end of a dry run, also when it failed. Does nothing
         %   after a real save.
@@ -268,13 +329,17 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 changed.Instance.id = changed.Identifier;
             end
             obj.ChangedInstances = obj.ChangedInstances([]);
+            for changed = obj.ChangedProperties
+                changed.Instance.(changed.PropertyName) = changed.Value{1};
+            end
+            obj.ChangedProperties = obj.ChangedProperties([]);
         end
 
         function warnAboutUnsavedObjects(obj, instances)
         % warnAboutUnsavedObjects - Warn about embedded objects that were given without their parent
         %
         %   Call after the instances were saved. An object that the KG
-        %   embeds in a link property (omkg.internal.isObjectEmbeddedInLink)
+        %   embeds in a link property (omkg.internal.EmbeddedObjectRecord)
         %   is only written with the instance that holds it. The warning
         %   OMKG:kgsave:EmbeddedObjectNotSaved lists each such object in
         %   instances that no saved instance holds.
@@ -283,7 +348,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 instances (1,:) cell
             end
 
-            isUnsaved = cellfun(@(instance) omkg.internal.isObjectEmbeddedInLink(instance) ...
+            isUnsaved = cellfun(@(instance) obj.wasReadEmbedded(instance) ...
                 && ~isKey(obj.SavedIdentifiers, char(string(instance.id))), instances);
             if ~any(isUnsaved)
                 return
@@ -340,7 +405,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             % embedded instances are written inside their parent and are
             % never matched on their own.
             pending = reshape(instances, 1, []);
-            isEmbedded = cellfun(@omkg.internal.isObjectEmbeddedInLink, pending);
+            isEmbedded = cellfun(@(instance) obj.wasReadEmbedded(instance), pending);
             while ~isempty(pending)
                 instance = pending{end};
                 instanceIsEmbedded = isEmbedded(end);
@@ -371,7 +436,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 embedded = instance.getEmbeddedInstances();
                 pending = [pending, linked, embedded]; %#ok<AGROW>
                 isEmbedded = [isEmbedded, ...
-                    cellfun(@omkg.internal.isObjectEmbeddedInLink, linked), ...
+                    cellfun(@(child) obj.wasReadEmbedded(child), linked), ...
                     true(1, numel(embedded))]; %#ok<AGROW>
             end
 
@@ -662,6 +727,11 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 string(space), isMatched, string(payload)};
         end
 
+        function tf = wasReadEmbedded(~, instance)
+        % wasReadEmbedded - Whether the KG embeds this instance in a link property
+            tf = omkg.internal.EmbeddedObjectRecord.instance().isRecorded(instance);
+        end
+
         function isKg = isKgIdentifier(~, identifier)
             % Check if identifier is a KG identifier (contains KG URL pattern)
             if isempty(identifier) || ~ischar(identifier) && ~isstring(identifier)
@@ -745,6 +815,25 @@ function tf = isLibraryInstance(instance)
 %   content types, and TermSuggestion is a controlled-term type without
 %   library instances.
     tf = omkg.internal.conversion.isOpenMindsInstanceIRI(string(instance.id));
+end
+
+function copy = copyInstance(instance)
+% copyInstance - A new instance with the same property values and its own identifier
+    copy = feval(class(instance));
+    for propertyName = setdiff(reshape(string(instance.PropertyNames), 1, []), "id")
+        if ~isempty(instance.(propertyName))
+            copy.(propertyName) = instance.(propertyName);
+        end
+    end
+end
+
+function setChildren(instance, propertyName, children)
+% setChildren - Set a linked property from a cell array of instances
+    if isscalar(unique(cellfun(@class, children, 'UniformOutput', false)))
+        instance.(propertyName) = [children{:}];
+    else
+        instance.(propertyName) = children;
+    end
 end
 
 function propertyNames = embeddedLinkProperties(instance)
