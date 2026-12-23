@@ -19,6 +19,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %     openMINDS instance IRI, or when "match" finds a KG instance that
 %     carries such an IRI. In the second case the instance is given that
 %     IRI, and the instances that link to it link to the library instance.
+%     The match is a row in Log with the action "library". The warning
+%     OMKG:kgsave:LibraryMatchDropsValues names the local values that the
+%     library instance does not hold, because they are not saved.
 %
 % NEW INSTANCES:
 %   An instance without a KG identifier is created, or, with
@@ -40,7 +43,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 %   With DryRun true, every step of a save runs except the writes: the
 %   existence queries of "match" run, Replace is checked, and each write
 %   is recorded in Log with its payload, but nothing is sent to the
-%   instances endpoint and no instance is given a new identifier.
+%   instances endpoint and no instance is given a new identifier. An
+%   instance that matches a library instance holds the openMINDS IRI while
+%   the dry run runs, so that the payloads link to it as a real save does.
+%   restoreIdentifiers then gives it back the identifier it had.
 %
 % REPLACE:
 %   With SaveMode Replace, assertReplaceKeepsValues refuses, before
@@ -54,8 +60,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         DefaultSpace (1,1) string
 
         % One row per instance written, in the order written: Action
-        % ("create", "update", "replace", or "unchanged" for an Update
-        % that had no changed property to send), Type (the openMINDS type
+        % ("create", "update", "replace", "unchanged" for an Update that
+        % had no changed property to send, or "library" for an instance
+        % that matched a library instance and was not written), Type (the openMINDS type
         % name), Name (the instance's display name), Identifier (its KG
         % IRI), Space (the space it was created in; "" for an update or
         % replace), Matched (true when NewInstanceSaveMode "match"
@@ -107,6 +114,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % that several saved instances link to is reached once through
         % each of them, and is written only the first time.
         SavedIdentifiers
+
+        % The instances that a dry run gave the openMINDS IRI of a library
+        % instance, and the identifiers they had. See restoreIdentifiers.
+        ChangedInstances = struct('Instance', {}, 'Identifier', {})
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         DryRun (1,1) logical = false
@@ -215,8 +226,11 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     end
                 end
 
-                if omkg.internal.conversion.isOpenMindsInstanceIRI(instanceID)
-                    % The match is a library instance, which is not written
+                isLibraryMatch = omkg.internal.conversion.isOpenMindsInstanceIRI(instanceID);
+                if isLibraryMatch
+                    % A library instance is not written
+                    obj.logWrite("library", instance, instanceID, "", isMatched, "")
+                    obj.warnAboutDroppedValues(instance, instanceID, jsonDoc)
                     writtenID = instanceID;
                 elseif obj.isKgIdentifier(instanceID)
                     obj.writeExistingInstance(instance, instanceID, jsonDoc, isMatched)
@@ -230,14 +244,30 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
                 % A dry run leaves the instance's identifier as it is, so
                 % that a later save does not take a KG instance that was
-                % never written for an existing one.
-                if obj.DryRun
+                % never written for an existing one. The IRI of a library
+                % instance is kept until restoreIdentifiers is called.
+                if obj.DryRun && isLibraryMatch
+                    obj.ChangedInstances(end+1) = struct( ...
+                        'Instance', instance, 'Identifier', instance.id);
+                    id = writtenID;
+                elseif obj.DryRun
                     id = instance.id;
                 else
                     id = writtenID;
                 end
                 obj.SavedIdentifiers(char(string(id))) = true;
             end
+        end
+
+        function restoreIdentifiers(obj)
+        % restoreIdentifiers - Undo the identifiers a dry run gave to instances
+        %
+        %   Call at the end of a dry run, also when it failed. Does nothing
+        %   after a real save.
+            for changed = obj.ChangedInstances
+                changed.Instance.id = changed.Identifier;
+            end
+            obj.ChangedInstances = obj.ChangedInstances([]);
         end
 
         function warnAboutUnsavedObjects(obj, instances)
@@ -454,6 +484,44 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             end
         end
 
+        function warnAboutDroppedValues(obj, instance, openMindsIRI, jsonDoc)
+        % warnAboutDroppedValues - Warn about local values that a matched library instance does not hold
+        %
+        %   jsonDoc is the payload of instance. Its identifying properties
+        %   are what matched, so they are not compared. When the local
+        %   openMINDS library does not have the instance, every other
+        %   property that holds a value is listed.
+            values = omkg.internal.ReadValueRecord.decodePayload(jsonDoc);
+            libraryValues = struct();
+            if omkg.internal.conversion.isControlledInstanceName(openMindsIRI)
+                libraryInstance = omkg.internal.conversion.getControlledInstance(openMindsIRI);
+                libraryValues = omkg.internal.ReadValueRecord.decodePayload( ...
+                    libraryInstance.serialize("Serializer", obj.Serializer));
+            end
+
+            typeName = extractAfter(string(class(instance)), asManyOfPattern(wildcardPattern + "."));
+            identifyingNames = string(obj.IdentifyingProperties.(typeName));
+            droppedNames = strings(1, 0);
+            for fieldName = reshape(string(fieldnames(values)), 1, [])
+                propertyName = propertyNamesOfFields(fieldName);
+                isKept = any(identifyingNames == propertyName) ...
+                    || (isfield(libraryValues, fieldName) ...
+                    && all(ismember(itemTexts(values.(fieldName)), itemTexts(libraryValues.(fieldName)))));
+                if ~isKept
+                    droppedNames(end+1) = propertyName; %#ok<AGROW>
+                end
+            end
+            if isempty(droppedNames)
+                return
+            end
+
+            warning("OMKG:kgsave:LibraryMatchDropsValues", ...
+                ['%s "%s" matches the openMINDS library instance "%s", which is ', ...
+                'used instead. These local values differ from the library ', ...
+                'instance and are not saved: %s.'], class(instance), string(instance), ...
+                openMindsIRI, strjoin(droppedNames, ", "))
+        end
+
         function writeExistingInstance(obj, instance, kgIRI, jsonDoc, isMatched)
         % writeExistingInstance - Update or replace a KG instance, by SaveMode
             uuid = omkg.internal.util.getIdentifierUUID(kgIRI);
@@ -564,11 +632,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 return
             end
 
-            % The payload's field names are the property IRIs as jsondecode
-            % writes them; the serializer filters by property name.
-            propertyNames = erase(fieldNames(isChanged), [ ...
-                "https___openminds_om_i_org_props_", ...  % openMINDS v4 and above
-                "https___openminds_ebrains_eu_vocab_"]);  % openMINDS v3 and below
+            % The serializer filters by property name
+            propertyNames = propertyNamesOfFields(fieldNames(isChanged));
             serializer = omkg.internal.KGSerializer(PropertyFilter=reshape(propertyNames, 1, []));
             jsonDoc = instance.serialize("Serializer", serializer);
         end
@@ -634,6 +699,28 @@ function identifyingProperties = readIdentifyingProperties()
     identifyingProperties = jsondecode(fileread(filePath));
     % jsondecode renames the leading-underscore comment key to x_comment
     identifyingProperties = rmfield(identifyingProperties, 'x_comment');
+end
+
+function propertyNames = propertyNamesOfFields(fieldNames)
+% propertyNamesOfFields - Property names from the fields of a decoded payload
+%
+%   The field names are the property IRIs as jsondecode writes them.
+    propertyNames = erase(fieldNames, [ ...
+        "https___openminds_om_i_org_props_", ...  % openMINDS v4 and above
+        "https___openminds_ebrains_eu_vocab_"]);  % openMINDS v3 and below
+end
+
+function texts = itemTexts(value)
+% itemTexts - Each item of a decoded property value as JSON text, to compare lists
+    if ischar(value)
+        value = {value};
+    elseif ~iscell(value)
+        value = num2cell(value);
+    end
+    texts = strings(1, numel(value));
+    for i = 1:numel(value)
+        texts(i) = string(jsonencode(value{i}));
+    end
 end
 
 function kgIRIs = matchIdentifiers(matches)

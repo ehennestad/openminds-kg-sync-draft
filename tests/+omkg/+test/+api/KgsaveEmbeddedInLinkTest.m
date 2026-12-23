@@ -169,15 +169,73 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
     end
 
     methods (Test) % Library instances
-        function testMatchedLibraryInstanceIsNotWritten(testCase)
+        function testMatchedLibraryInstanceIsLoggedAndNotWritten(testCase)
             contentType = openminds.core.data.ContentType('name', "text/markdown");
             testCase.returnLibraryContentTypeOnMatch()
 
-            [~, log] = testCase.save(contentType);
+            [~, log] = testCase.verifyWarningFree(@() testCase.save(contentType), ...
+                'A match that loses no value must not warn');
 
-            testCase.verifyEqual(height(log), 0)
             testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Action, "library")
+            testCase.verifyEqual(log.Type, "ContentType")
+            testCase.verifyEqual(log.Identifier, testCase.ContentTypeOpenMindsIri)
+            testCase.verifyTrue(log.Matched)
+            testCase.verifyEqual(log.Payload, "")
             testCase.verifyEqual(string(contentType.id), testCase.ContentTypeOpenMindsIri)
+        end
+
+        function testValuesTheLibraryInstanceLacksGiveAWarning(testCase, DryRun)
+            contentType = openminds.core.data.ContentType('name', "text/markdown", ...
+                'description', "My own description", 'fileExtension', ".md");
+            testCase.returnLibraryContentTypeOnMatch()
+
+            lastwarn("")
+            testCase.save(contentType, DryRun=DryRun);
+
+            [message, identifier] = lastwarn();
+            testCase.verifyEqual(identifier, 'OMKG:kgsave:LibraryMatchDropsValues')
+            testCase.verifyTrue(contains(message, "not saved: description."), ...
+                'Only the description is lost: the library instance has the file extension')
+        end
+
+        function testValuesTheLibraryInstanceHoldsGiveNoWarning(testCase)
+            contentType = openminds.core.data.ContentType('name', "text/markdown", ...
+                'fileExtension', ".md", 'synonym', "Markdown");
+            testCase.returnLibraryContentTypeOnMatch()
+
+            testCase.verifyWarningFree(@() testCase.save(contentType))
+        end
+
+        function testDryRunLinksToTheLibraryInstance(testCase)
+            webResource = testCase.createWebResourceWithNewContentType();
+            originalIds = [string(webResource.id), string(webResource.format.id)];
+            testCase.returnLibraryContentTypeOnMatch()
+            [ids, dryRunLog] = testCase.save(webResource, DryRun=true);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(ids, originalIds(1))
+            testCase.verifyEqual([string(webResource.id), string(webResource.format.id)], ...
+                originalIds, 'A dry run must leave the identifiers as they were')
+
+            testCase.returnLibraryContentTypeOnMatch()
+            [~, log] = testCase.save(webResource);
+            testCase.verifyEqual(dryRunLog, log)
+            testCase.verifyEqual(log.Action, ["library"; "create"])
+        end
+
+        function testFailedDryRunRestoresTheIdentifiers(testCase)
+            webResource = testCase.createWebResourceWithNewContentType();
+            originalId = string(webResource.format.id);
+            testCase.returnLibraryContentTypeOnMatch()
+            % The WebResource itself matches two instances
+            testCase.QueryClient.addQueryResponse(struct('x_id', ...
+                {testCase.WebResourceIri, testCase.DatasetVersionIri}));
+
+            testCase.verifyError(@() testCase.save(webResource, DryRun=true), ...
+                'OMKG:kgsave:SaveFailed')
+
+            testCase.verifyEqual(string(webResource.format.id), originalId)
         end
 
         function testLinkToAMatchedLibraryInstance(testCase)
