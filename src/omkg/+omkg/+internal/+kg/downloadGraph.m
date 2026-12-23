@@ -21,7 +21,8 @@ function [kgNodes, numRequestedNodes, incomingLinks] = downloadGraph(identifiers
 %   that accept a type with library instances are downloaded once and
 %   remembered in omkg.internal.ControlledInstanceCache, whatever the
 %   depth. Such a node is not part of the result when the library has its
-%   instance.
+%   instance. A requested node that is a library instance is remembered
+%   too, and stays part of the result with its KG IRI.
 %
 %   A linked node that the KG does not return is reported with a warning
 %   and left out; the link to it stays a reference.
@@ -83,6 +84,12 @@ function [kgNodes, numRequestedNodes, incomingLinks] = downloadGraph(identifiers
     % The incoming links sit in a KG field that simplifying removes.
     requestedNodes = asRow(requestedNodes);
     incomingLinks = omkg.internal.kg.readIncomingLinks(requestedNodes);
+
+    % A requested node may itself be a library instance that another node
+    % links to. It is not downloaded again as a linked node, so its
+    % openMINDS IRI is recorded here, before simplifying removes it.
+    requestedNodes = omkg.internal.conversion.normalizeJsonLdKeywords(requestedNodes);
+    recordControlledInstances(requestedNodes, cache);
     kgNodes = asRow(omkg.internal.kg.simplifyNode(requestedNodes));
     numRequestedNodes = numel(kgNodes);
 
