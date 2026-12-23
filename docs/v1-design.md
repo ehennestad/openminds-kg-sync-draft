@@ -53,7 +53,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `kglist` | `Space` | `""` | KG space; `""` lists every space the user may read, `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Filter` | none | Struct of property names and values; list only instances whose properties hold every value (text compared ignoring case, links by identifier). |
-| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
+| | `From`, `Size` | `0`, `100` | Paging; the second output `nextPage` lists the next page. A size is always sent: the KG returns every instance and ignores `from` in a request without one. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
 | `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` (`Space` `""`: every readable space) | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | |
@@ -63,12 +63,12 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgquery` | `Parameters` | none | Values of the query's filter parameters, a struct. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
-| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` returns the next page. |
+| | `From`, `Size` | `0`, `100` | Paging; the second output `nextPage` returns the next page. A size is always sent, as for `kglist`. |
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
-| `kgsavequery` | `Identifier` | `""` | A stored query to replace; `""` stores a new query under a new UUID. |
-| | `Space` | `"myspace"` for a new query; not sent with `Identifier` unless given | Space of a new query. The KG keeps a replaced query in its space and refuses another. |
-| | `Server`, `Client` | preference, new `QueriesClient` | |
+| `kgsavequery` | `Identifier` | `""` | A stored query to replace: it is deleted and the new query is stored under the same UUID in its space, because the KG merges a query sent to an existing record into it. An unused UUID stores a new query under it; the UUID of another instance is refused. `""` stores a new query under a new UUID. |
+| | `Space` | `"myspace"` | Space of a new query. With the `Identifier` of a stored query it must name that query's space. |
+| | `Server`, `Client`, `InstanceClient` | preference, new `QueriesClient`, new `InstancesClient` | `InstanceClient` looks up the instance under `Identifier` and deletes the stored query. |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
 | | `SaveMode` | `Update` | `Update` sends the properties changed since the instance was read or last saved (all set properties when there is no record) and never clears a KG value; `Replace` sends the whole instance. |
 | | `NewInstanceSaveMode` | `NewInstanceSaveMode` preference | `"match"` or `"create"`, see [Save path](#save-path). |
@@ -105,6 +105,9 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:kgdownload:NoRepository` | The dataset version has no file repository, or it could not be read. |
 | `OMKG:kgdownload:UnsupportedRepository` | The repository IRI is neither a data-proxy bucket nor a CSCS object store container. |
 | `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
+| `OMKG:kgsavequery:NotAQuery` | `kgsavequery` was given the `Identifier` of a KG instance that is not a stored query. |
+| `OMKG:kgsavequery:SpaceMismatch` | `kgsavequery` was given a `Space` other than the space of the stored query under `Identifier`. |
+| `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the message names the call that stores it. |
 | `OMKG:curation:UnreleaseFailed` | `omkg.curation.unrelease` could not unrelease one or more released instances; the others are unreleased, and the message lists the failed ones. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
@@ -204,7 +207,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
-| Store queries | `KGClient.store_query`, `retrieve_query` | `kgsavequery(query, Identifier=, Space=)` returns the KG IRI; `kgquery` runs the stored query by it | done; a stored query is replaced by identifier, not looked up by its label as fairgraph does |
+| Store queries | `KGClient.store_query`, `retrieve_query` | `kgsavequery(query, Identifier=, Space=)` returns the KG IRI; `kgquery` runs the stored query by it | done; a stored query is replaced by identifier, by deleting it and storing the new one, not looked up by its label as fairgraph does |
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus` (the status as text, not a logical) | done |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgspaces()`, a table of names and permissions; `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | done for listing and moving; `configure_space` is not added: kg-core marks the space specification and type assignment endpoints `@Admin`, and fairgraph calls them through its admin client. Seeding the space table from the KG is #19 |
