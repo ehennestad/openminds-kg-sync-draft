@@ -36,6 +36,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `omkg.curation.unrelease(target, Name=Value)` | Withdraw the released version of instances; they stay as drafts. A released instance must be unreleased before it can be deleted or moved. |
 | `omkg.curation.move(target, space, Name=Value)` | Move instances to another KG space. They keep their KG identifiers; a released instance cannot be moved. |
 | `omkg.curation.releaseStatus(target, Name=Value)` | The release status of each instance itself: `"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`. |
+| `kgspaces(Name=Value)` | List the KG spaces the user can read, with the user's permissions in each, as a table. |
 | `omkg.getpref(name)`, `omkg.setpref(name, value)` | Read and set preferences. |
 | `omkg.downloadControlledInstances(Name=Value)` | Fill the local lookup from KG IRIs of controlled instances to their openMINDS IRIs. |
 | `omkg.startup`, `omkg.toolboxdir`, `omkg.toolboxversion` | Set up the path; locate the toolbox; report its version. |
@@ -75,6 +76,7 @@ The functions for reading and writing instances are at the top level. The functi
 | | `DryRun` | `false` | Run queries and checks, log the writes with their payloads, write nothing. |
 | `kgdelete` | `Server`, `Client`, `Verbose` | preference, new client, `true` | |
 | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus`, `omkg.curation.move` | `Server`, `Client` | preference, new client | |
+| `kgspaces` | `Server`, `Client` | preference, new `SpacesClient` | |
 
 `omkg.KGMetadataStore` takes `Identifiers` (the instances `load` downloads), the options of `kgpull` and the options of `kgsave`, all fixed when the store is created. `kgpull` and `kgsave` are for instances; the store is for a whole collection.
 
@@ -204,7 +206,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Store queries | `KGClient.store_query`, `retrieve_query` | `kgsavequery(query, Identifier=, Space=)` returns the KG IRI; `kgquery` runs the stored query by it | done; a stored query is replaced by identifier, not looked up by its label as fairgraph does |
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus` (the status as text, not a logical) | done |
-| Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
+| Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgspaces()`, a table of names and permissions; `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | done for listing and moving; `configure_space` is not added: kg-core marks the space specification and type assignment endpoints `@Admin`, and fairgraph calls them through its admin client. Seeding the space table from the KG is #19 |
 | Download files | `DatasetVersion.download`, `File.download`, `accept_terms_of_use` | `kgdownload(target, folder)`: the files of the repository's data-proxy bucket, resumable, or placeholders with `Virtual=true` | done for dataset versions; no download of a single file; no terms-of-use prompt (fairgraph's is a question it asks itself, which the data-proxy does not check for public data) |
 | Retries | `retry_on_connection_error` with backoff | the EBRAINS-MATLAB clients: a read is sent again after a 429, 502, 503 or 504 response or a timeout, a PUT or DELETE after a 429 or 503, up to `MaxRetries` times (default 3) with a delay of `RetryDelay` seconds (default 1) that doubles each time | done in EBRAINS-MATLAB; a POST, such as creating an instance, is not sent again |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
@@ -222,7 +224,7 @@ fairgraph has no session-wide stage either: each read takes `release_status`, de
 
 - **D4, read stage.** `kgpull` and the store read `["IN_PROGRESS", "RELEASED"]` by default, so a pull, edit and save starts from the latest edits. `kglist` and `kgquery` read one stage, `"RELEASED"`.
 - **D5, what Update sends.** Only the properties changed since the instance was read or last saved in this session; an instance with no change is not sent and is logged as `"unchanged"` (a row is kept so the log lists every instance the save reached). With no record, every set property is sent.
-- **D6, EBRAINS-MATLAB.** Unrelease, retries and listing across spaces are added to EBRAINS-MATLAB by pull requests that its maintainer merges. The kg-sync side waits for those merges.
+- **D6, EBRAINS-MATLAB.** What kg-sync needs from the KG and the data-proxy is added to EBRAINS-MATLAB by pull requests that its maintainer merges: unrelease, listing across spaces, retries, storing queries and listing spaces. `requirements.txt` installs EBRAINS-MATLAB from `main` until a release holds them.
 - **D7, curation namespace.** The functions that change an instance's release status or space are in `omkg.curation`; the top level holds the functions that read and write instances.
 - **D8, not in v1.** fairgraph's `"any"` stage and generated queries (#11) are not in v1. `kglist`, `kgcount` and `kgquery` take one `Stage` per call; `kgquery` runs a stored query or a query specification the user writes.
 - **D9, kgdownload.** `kgdownload(datasetVersion, folder)` downloads every file by default; `Virtual=true` creates empty placeholders instead. fairgraph downloads one zip archive from `data.kg.ebrains.eu`; `kgdownload` syncs the files from the data-proxy, so an interrupted download continues and a second run fetches only what changed.
