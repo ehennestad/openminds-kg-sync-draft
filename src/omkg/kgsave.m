@@ -16,7 +16,8 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   instance library (controlled terms, licenses, ...) are never written:
 %   links to them carry their openMINDS IRI, which the KG resolves. A new
 %   instance that matches a library instance is given its openMINDS IRI and
-%   is not written either. log then has a row with the action "library", and
+%   is not written either, and neither are the new instances that only it
+%   links to. log then has a row with the action "library", and
 %   the warning OMKG:kgsave:LibraryMatchDropsValues names the local values
 %   that the library instance does not hold and that are therefore not saved.
 %
@@ -100,12 +101,11 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %                    is given a new identifier, so ids holds the
 %                    identifiers the instances already have. A new linked
 %                    instance keeps its blank node identifier, so the
-%                    payloads link to it by that identifier, and an
-%                    instance whose identifying values link to a new
-%                    instance is not matched; in a real save both use
-%                    the KG identifier the linked instance gets. A linked
-%                    instance that matches a library instance is linked by
-%                    its openMINDS IRI, as in a real save.
+%                    payloads link to it by that identifier; in a real
+%                    save they use the KG identifier the linked instance
+%                    gets. A linked instance that matches a library
+%                    instance is linked by its openMINDS IRI, as in a
+%                    real save.
 %
 % Output Arguments:
 %   ids - KG identifiers of saved instances

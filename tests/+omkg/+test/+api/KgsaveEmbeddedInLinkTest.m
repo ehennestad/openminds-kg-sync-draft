@@ -13,6 +13,10 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
         DatasetVersionIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000003"
         OrganizationIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000004"
         ContentTypeOpenMindsIri = "https://openminds.om-i.org/instances/contentTypes/text_markdown"
+        AtlasIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000005"
+        DoiIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000006"
+        AtlasVersionOpenMindsIri = "https://openminds.om-i.org/instances/brainAtlasVersion/AMBA_CCFv3-2015"
+        AtlasOpenMindsIri = "https://openminds.om-i.org/instances/brainAtlas/AMBA"
         LicenseOpenMindsIri = "https://openminds.om-i.org/instances/licenses/CC-BY-4.0"
         PropertyPrefix = "https___openminds_om_i_org_props_"
     end
@@ -339,6 +343,64 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(uuid, omkg.internal.util.getIdentifierUUID(testCase.WebResourceIri))
         end
 
+        function testLinkedInstancesOfAMatchAreNotSaved(testCase, DryRun)
+            atlasVersion = testCase.createAtlasVersionWithNewAuthor();
+            testCase.returnAtlasOnMatch("BrainAtlasVersion", testCase.AtlasVersionOpenMindsIri)
+
+            [~, log] = testCase.save(atlasVersion, DryRun=DryRun);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyNumElements(testCase.QueryClient.Queries, 1, ...
+                'The author must not be looked for')
+            testCase.verifyEqual(log.Action, "library")
+            testCase.verifyEqual(log.Type, "BrainAtlasVersion")
+        end
+
+        function testLinkedInstancesAreSavedWithoutAMatch(testCase)
+            atlasVersion = testCase.createAtlasVersionWithNewAuthor();
+
+            [~, log] = testCase.save(atlasVersion);
+
+            testCase.verifyEqual(log.Type, ["Person"; "BrainAtlasVersion"])
+            testCase.verifyEqual(log.Action, ["create"; "create"])
+            testCase.verifyNumElements(testCase.QueryClient.Queries, 2, ...
+                'Each instance must be looked for once')
+        end
+
+        function testReplaceIgnoresWhatOnlyAMatchLinksTo(testCase)
+            atlasVersion = testCase.createAtlasVersionWithNewAuthor();
+            testCase.returnAtlasOnMatch("BrainAtlasVersion", testCase.AtlasVersionOpenMindsIri)
+            % Would match the author
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.OrganizationIri));
+
+            [~, log] = testCase.save(atlasVersion, SaveMode="Replace");
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Action, "library")
+        end
+
+        function testMatchOnALinkedInstanceDoesNotSaveIt(testCase, DryRun)
+            % A BrainAtlas is identified by its digital identifier, a link
+            atlas = testCase.createAtlasWithNewDoi();
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.DoiIri));
+            testCase.returnAtlasOnMatch("BrainAtlas", testCase.AtlasOpenMindsIri)
+
+            [~, log] = testCase.save(atlas, DryRun=DryRun);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Action, "library")
+            testCase.verifyEqual(log.Type, "BrainAtlas")
+            testCase.assertNumElements(testCase.QueryClient.Queries, 2)
+            testCase.verifyTrue(contains(testCase.QueryClient.Queries(2), testCase.DoiIri))
+        end
+
+        function testNoMatchOnALinkedInstanceCreatesBoth(testCase)
+            [~, log] = testCase.save(testCase.createAtlasWithNewDoi());
+
+            testCase.verifyEqual(log.Type, ["DOI"; "BrainAtlas"])
+            testCase.verifyEqual(log.Action, ["create"; "create"])
+        end
+
         function testMatchThatIsNoLibraryInstanceIsUpdated(testCase)
             % A content type of its own in the KG, without an openMINDS IRI
             contentType = openminds.core.data.ContentType('name', "text/x-own");
@@ -414,6 +476,27 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             webResource = openminds.core.miscellaneous.WebResource( ...
                 'IRI', "https://example.org/readme.md", ...
                 'format', openminds.core.data.ContentType('name', "text/markdown"));
+        end
+
+        function atlasVersion = createAtlasVersionWithNewAuthor(~)
+            atlasVersion = openminds.sands.atlas.BrainAtlasVersion( ...
+                'shortName', "AMBA", 'versionIdentifier', "CCFv3-2015", ...
+                'author', openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe"));
+        end
+
+        function atlas = createAtlasWithNewDoi(~)
+            atlas = openminds.sands.atlas.BrainAtlas('shortName', "AMBA", ...
+                'digitalIdentifier', openminds.core.digitalidentifier.DOI( ...
+                'identifier', "https://doi.org/10.1234/atlas"));
+        end
+
+        function returnAtlasOnMatch(testCase, typeName, openMindsIri)
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.AtlasIri));
+            node = struct();
+            node.x_id = testCase.AtlasIri;
+            node.x_type = {char("https://openminds.om-i.org/types/" + typeName)};
+            node.http___schema_org_identifier = {char(testCase.AtlasIri); char(openMindsIri)};
+            testCase.MockClient.setInstanceResponse(node);
         end
 
         function returnLibraryContentTypeOnMatch(testCase)
