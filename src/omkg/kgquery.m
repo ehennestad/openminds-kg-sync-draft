@@ -73,7 +73,7 @@ function [results, nextPage] = kgquery(query, options)
 %   % A query that returns a projection, not instances
 %   rows = kgquery("<query UUID>", AsOpenMINDS=false);
 %
-% See also: kglist, kgpull
+% See also: kgsavequery, kglist, kgpull
 
     arguments
         query (1,1) string {mustBeNonzeroLengthText}

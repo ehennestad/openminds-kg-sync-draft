@@ -29,6 +29,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgcount(type, Name=Value)` | Count the instances of an openMINDS type, optionally only those whose properties hold given values. |
 | `kgdownload(target, folder, Name=Value)` | Download the files of a dataset version (or of a dataset with one version) from the data-proxy bucket of its file repository, or create empty placeholders for them. |
 | `kgquery(query, Name=Value)` | Run a stored query (by UUID or KG IRI) or a query specification (JSON text), and return one page of results as openMINDS instances, or as the KG returns them. |
+| `kgsavequery(query, Name=Value)` | Store a query specification in the KG, as a new query or in place of a stored one, and return its KG IRI for `kgquery`. |
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched, payload). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.curation.release(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
@@ -64,6 +65,9 @@ The functions for reading and writing instances are at the top level. The functi
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
 | | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` returns the next page. |
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
+| | `Server`, `Client` | preference, new `QueriesClient` | |
+| `kgsavequery` | `Identifier` | `""` | A stored query to replace; `""` stores a new query under a new UUID. |
+| | `Space` | `"myspace"` for a new query; not sent with `Identifier` unless given | Space of a new query. The KG keeps a replaced query in its space and refuses another. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
 | | `SaveMode` | `Update` | `Update` sends the properties changed since the instance was read or last saved (all set properties when there is no record) and never clears a KG value; `Replace` sends the whole instance. |
@@ -199,7 +203,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Delete | `delete` | `kgdelete` | done |
 | Reverse (incoming) links | reverse properties, `with_reverse_properties` | `[instances, incomingLinks] = kgpull(...)`: a table of the instances that link to each requested instance (property, type, KG IRI, space) | done as a table; the linking instances are not read, and openMINDS_MATLAB has no reverse properties (openMetadataInitiative/openMINDS_MATLAB#178 proposes a reverse-link index on `Collection`) |
 | Run queries | `KGClient.query`, `use_stored_query` | `kgquery`: stored query by identifier, or a specification as JSON text; filter parameters, stage, spaces, paging | done |
-| Store queries | `KGClient.store_query`, `retrieve_query` | none | missing |
+| Store queries | `KGClient.store_query`, `retrieve_query` | `kgsavequery(query, Identifier=, Space=)` returns the KG IRI; `kgquery` runs the stored query by it | done; a stored query is replaced by identifier, not looked up by its label as fairgraph does |
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus` (the status as text, not a logical) | done |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgspaces()`, a table of names and permissions; `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | done for listing and moving; `configure_space` is not added: kg-core marks the space specification and type assignment endpoints `@Admin`, and fairgraph calls them through its admin client. Seeding the space table from the KG is #19 |
@@ -220,7 +224,7 @@ fairgraph has no session-wide stage either: each read takes `release_status`, de
 
 - **D4, read stage.** `kgpull` and the store read `["IN_PROGRESS", "RELEASED"]` by default, so a pull, edit and save starts from the latest edits. `kglist` and `kgquery` read one stage, `"RELEASED"`.
 - **D5, what Update sends.** Only the properties changed since the instance was read or last saved in this session; an instance with no change is not sent and is logged as `"unchanged"` (a row is kept so the log lists every instance the save reached). With no record, every set property is sent.
-- **D6, EBRAINS-MATLAB.** Unrelease, retries and listing across spaces are added to EBRAINS-MATLAB by pull requests that its maintainer merges. The kg-sync side waits for those merges.
+- **D6, EBRAINS-MATLAB.** What kg-sync needs from the KG and the data-proxy is added to EBRAINS-MATLAB by pull requests that its maintainer merges: unrelease, listing across spaces, retries, storing queries and listing spaces. `requirements.txt` installs EBRAINS-MATLAB from `main` until a release holds them.
 - **D7, curation namespace.** The functions that change an instance's release status or space are in `omkg.curation`; the top level holds the functions that read and write instances.
 - **D8, not in v1.** fairgraph's `"any"` stage and generated queries (#11) are not in v1. `kglist`, `kgcount` and `kgquery` take one `Stage` per call; `kgquery` runs a stored query or a query specification the user writes.
 - **D9, kgdownload.** `kgdownload(datasetVersion, folder)` downloads every file by default; `Virtual=true` creates empty placeholders instead. fairgraph downloads one zip archive from `data.kg.ebrains.eu`; `kgdownload` syncs the files from the data-proxy, so an interrupted download continues and a second run fetches only what changed.
