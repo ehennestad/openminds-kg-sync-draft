@@ -101,8 +101,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % does not run them again.
         MatchedIdentifiers
 
-        % Identifiers of the instances this store has written, also those
-        % written embedded in the instance that holds them. An instance
+        % KG IRIs of the instances this store has written, and the
+        % identifiers of the objects embedded in a link property that were
+        % reached through the instance that holds them. An instance
         % that several saved instances link to is reached once through
         % each of them, and is written only the first time.
         SavedIdentifiers
@@ -195,9 +196,11 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
             if options.IsEmbedded
                 id = instance.id;
-                % Embedded instances are not saved on their own. The
-                % identifier is kept for warnAboutUnsavedObjects.
-                obj.SavedIdentifiers(char(string(id))) = true;
+                % Embedded instances are not saved on their own.
+                if omkg.internal.isObjectEmbeddedInLink(instance)
+                    % Kept for warnAboutUnsavedObjects
+                    obj.SavedIdentifiers(char(string(id))) = true;
+                end
             else
                 instanceID = string(instance.id);
                 jsonDoc = instance.serialize("Serializer", obj.Serializer);
