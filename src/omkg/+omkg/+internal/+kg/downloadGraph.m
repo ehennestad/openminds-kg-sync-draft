@@ -173,24 +173,28 @@ end
 function kgNodes = fetchNodes(client, kgIRIs, stage, server)
 % fetchNodes - Download linked nodes, leaving out those the KG does not return
 %
-%   A request for several identifiers leaves out those the KG cannot
-%   return, while a request for one identifier is answered with an error.
-%   A linked node that cannot be retrieved is treated the same way in both
-%   cases: reported with a warning and left out, so that one dead link
-%   does not abort the pull. The nodes are returned with their keywords
-%   normalized (at_id, at_type) but not simplified otherwise.
+%   Several identifiers go to the bulk endpoint, which leaves out those
+%   the KG cannot return. One identifier is read with fetchOneNode, also
+%   through the bulk endpoint, because getInstancesBulk would send it to
+%   GET /instances/{id}, which refuses a user without curator rights in
+%   the instance's space. A linked node that cannot be retrieved is
+%   reported with a warning and left out, so that one dead link does not
+%   abort the pull. The nodes are returned with their keywords normalized
+%   (at_id, at_type) but not simplified otherwise.
 
-    try
-        kgNodes = client.getInstancesBulk(kgIRIs, stage, "Server", server);
-    catch ME
-        if strcmp(ME.identifier, 'EBRAINS:KG_API:getInstance:NotFound')
+    if isscalar(kgIRIs)
+        uuid = omkg.internal.util.getIdentifierUUID(kgIRIs);
+        kgNode = fetchOneNode(client, uuid, stage, {}, server);
+        if isempty(kgNode)
             warning('OMKG:downloadGraph:LinkedInstanceNotFound', ...
-                'Failed to retrieve the linked instance "%s": %s', ...
-                strjoin(kgIRIs, ", "), ME.message)
+                'Failed to retrieve the linked instance "%s": the KG returned it in no stage.', ...
+                kgIRIs)
             kgNodes = cell(1, 0);
             return
         end
-        rethrow(ME)
+        kgNodes = {kgNode};
+    else
+        kgNodes = client.getInstancesBulk(kgIRIs, stage, "Server", server);
     end
     kgNodes = asRow(omkg.internal.conversion.normalizeJsonLdKeywords(asRow(kgNodes)));
 end
