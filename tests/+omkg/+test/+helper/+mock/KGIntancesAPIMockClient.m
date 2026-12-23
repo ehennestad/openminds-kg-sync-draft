@@ -150,7 +150,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 type  (1,1) string
                 requiredParams.stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
-                requiredParams.space (1,1) string = "dataset"
+                requiredParams.space (1,1) string = ""
                 optionalParams.?ebrains.kg.query.ReturnOptions
                 optionalParams.searchByLabel          string
                 optionalParams.filterProperty         string
