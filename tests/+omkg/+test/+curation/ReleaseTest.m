@@ -1,5 +1,5 @@
 classdef ReleaseTest < matlab.unittest.TestCase
-% ReleaseTest - Unit tests for omkg.curation.release and omkg.curation.releaseStatus
+% ReleaseTest - Unit tests for omkg.curation.release, omkg.curation.unrelease and omkg.curation.releaseStatus
 
     properties (Constant)
         UUID1 = "12345678-1234-5678-9012-123456789012"
@@ -66,6 +66,29 @@ classdef ReleaseTest < matlab.unittest.TestCase
                 @() omkg.curation.release([testCase.UUID1, testCase.UUID2], Client=testCase.Client), ...
                 "EBRAINS:KG_API:releaseInstance:Forbidden");
             testCase.verifyEqual(testCase.Client.getCallCount("releaseInstance"), 1);
+        end
+
+        function testUnreleaseTakesInstancesAndIdentifiers(testCase)
+            person = openminds.core.Person(id=testCase.kgIri(testCase.UUID1));
+
+            omkg.curation.unrelease({person}, Server="prod", Client=testCase.Client);
+            omkg.curation.unrelease(testCase.UUID2, Server="prod", Client=testCase.Client);
+
+            calls = testCase.Client.getCallsFor("unreleaseInstance");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2]);
+            testCase.verifyTrue(testCase.Client.wasCalledWithOption( ...
+                "unreleaseInstance", "Server", ebrains.kg.enum.KGServer("prod")));
+        end
+
+        function testUnreleaseErrorStopsAtTheFailedInstance(testCase)
+            testCase.Client.setError("unreleaseInstance", ...
+                MException("EBRAINS:KG_API:unreleaseInstance:NotFound", "NotFound"));
+
+            testCase.verifyError( ...
+                @() omkg.curation.unrelease([testCase.UUID1, testCase.UUID2], Client=testCase.Client), ...
+                "EBRAINS:KG_API:unreleaseInstance:NotFound");
+            testCase.verifyEqual(testCase.Client.getCallCount("unreleaseInstance"), 1);
         end
 
         function testStatusIsOneStringPerInstance(testCase)

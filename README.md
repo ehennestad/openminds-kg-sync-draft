@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgdownload` downloads the files of a dataset version. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release` and `omkg.curation.releaseStatus` release instances and report their release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgdownload` downloads the files of a dataset version. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release`, `omkg.curation.unrelease` and `omkg.curation.releaseStatus` release instances, withdraw a release and report the release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -88,10 +88,11 @@ Delete instances:
 kgdelete(someInstance)
 ```
 
-Release instances and read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`):
+Release instances, read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`) and withdraw a release:
 ```matlab
 omkg.curation.release(someInstance)
 omkg.curation.releaseStatus(someInstance)
+omkg.curation.unrelease(someInstance)
 ```
 
 Move instances to another space before they are released; they keep their KG identifiers:
