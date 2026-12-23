@@ -20,7 +20,12 @@ function identifier = kgsavequery(query, options)
 %   Identifier, query is stored there as a new query, in Space. An
 %   Identifier that names an instance other than a stored query, such as a
 %   dataset, is refused, because the KG would add the query to that
-%   instance.
+%   instance; so is a record with the query type that is also of another
+%   type or holds openMINDS properties. When storing query fails after the
+%   delete, the old query is stored again.
+%
+%   query is checked to be the JSON text of an object before any request
+%   is sent.
 %
 % Input Arguments:
 %   query - The JSON text of a query specification, as kgquery takes it
@@ -49,15 +54,20 @@ function identifier = kgsavequery(query, options)
 %       Type: string
 %
 % Errors:
+%   OMKG:kgsavequery:InvalidQuery - query is not the JSON text of an
+%       object. Nothing is sent.
+%
 %   OMKG:kgsavequery:NotAQuery - Identifier names a KG instance that is
-%       not a stored query. Nothing is changed.
+%       not a stored query, or a record that has the query type but also
+%       another type or openMINDS properties. Nothing is changed.
 %
 %   OMKG:kgsavequery:SpaceMismatch - Space names a space other than the
 %       one the query under Identifier is stored in. Nothing is changed.
 %
 %   OMKG:kgsavequery:ReplaceFailed - The query under Identifier was
-%       deleted, but the KG refused to store query. The message names the
-%       call that stores it; the cause holds the KG's error.
+%       deleted, but the KG refused to store query. The old query is
+%       stored again; the message says whether that worked, and the cause
+%       holds the KG's error.
 %
 %   EBRAINS:KG_API:<operation>:<status> - The KG refused a request, for
 %       example saveQuery:BadRequest for an invalid query specification
@@ -78,39 +88,67 @@ function identifier = kgsavequery(query, options)
         options.InstanceClient (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
     end
 
+    mustBeJsonObject(query)
     if ~isfield(options, "Space")
         options.Space = "";
     end
 
     if options.Identifier == ""
         uuid = string(matlab.lang.internal.uuid());
-        storedSpace = "";
+        stored = struct("Space", "", "Payload", "");
     else
         uuid = omkg.internal.util.getIdentifierUUID(options.Identifier);
         omkg.internal.validator.mustBeValidUUID(uuid)
-        storedSpace = readStoredQuerySpace(uuid, options);
+        stored = readStoredQuery(uuid, options);
     end
 
-    if storedSpace == ""
+    if stored.Space == ""
         space = options.Space;
         if space == ""
             space = "myspace";
         end
         options.Client.saveQuery(uuid, query, "space", space, Server=options.Server);
     else
-        replaceStoredQuery(uuid, query, storedSpace, options)
+        replaceStoredQuery(uuid, query, stored, options)
     end
     identifier = omkg.internal.constants.KgInstanceIRIPrefix + "/" + uuid;
 end
 
-function space = readStoredQuerySpace(uuid, options)
-% readStoredQuerySpace - The space of the query stored under uuid, or ""
+function mustBeJsonObject(query)
+% mustBeJsonObject - Refuse a query that is not the JSON text of an object
 %
-%   Returns "" when no instance is stored under uuid. The KG answers
-%   NotFound for a stored query's UUID only when no query is stored there,
+%   Checked before any request, so that text such as a file name passed
+%   without fileread never reaches the KG, and never replaces a stored
+%   query.
+    % jsondecode reads an array of one object as that object, so the
+    % text must also start with "{".
+    try
+        decoded = jsondecode(char(query));
+        isObject = isstruct(decoded) && isscalar(decoded) && startsWith(strtrim(query), "{");
+    catch
+        isObject = false;
+    end
+    if ~isObject
+        error("OMKG:kgsavequery:InvalidQuery", ...
+            "query must be the JSON text of a query specification, a JSON object. " + ...
+            "To store a query from a file, pass fileread(filename).")
+    end
+end
+
+function stored = readStoredQuery(uuid, options)
+% readStoredQuery - The space and the payload of the query stored under uuid
+%
+%   Returns a struct with the fields Space and Payload, both "" when no
+%   instance is stored under uuid. Payload is the stored query as the KG
+%   returns it, with its keys unchanged, so that it can be stored again.
+%
+%   The KG answers NotFound for a UUID only when no query is stored there,
 %   so an instance found under it by the instance API is something else,
-%   and is refused.
+%   and is refused. A record with the query type that is also of another
+%   type, or holds openMINDS properties, is an instance that a query was
+%   once merged into, and is refused too.
     META_SPACE = "https://core.kg.ebrains.eu/vocab/meta/space";
+    QUERY_TYPE = "https://core.kg.ebrains.eu/vocab/meta/type/Query";
 
     try
         body = options.Client.getQuery(uuid, Server=options.Server, RawOutput=true);
@@ -119,12 +157,25 @@ function space = readStoredQuerySpace(uuid, options)
             rethrow(ME)
         end
         throwIfInstanceExists(uuid, options)
-        space = "";
+        stored = struct("Space", "", "Payload", "");
         return
     end
 
-    response = jsondecode(char(body));
-    space = string(response.data.(matlab.lang.makeValidName(META_SPACE)));
+    record = jsondecode(char(body)).data;
+    types = reshape(string(record.x_type), 1, []);
+    otherKinds = types(types ~= QUERY_TYPE);
+    if any(startsWith(fieldnames(record), "https___openminds_"))
+        otherKinds(end+1) = "openMINDS properties";
+    end
+    if ~isempty(otherKinds)
+        error("OMKG:kgsavequery:NotAQuery", ...
+            "The KG instance %s has the query type but also %s. It is left " + ...
+            "unchanged. Give the UUID of a stored query, or leave out Identifier " + ...
+            "to store a new query.", uuid, strjoin(otherKinds, ", "))
+    end
+
+    stored = struct("Space", string(record.(matlab.lang.makeValidName(META_SPACE))), ...
+        "Payload", extractDataObject(body));
 end
 
 function throwIfInstanceExists(uuid, options)
@@ -142,22 +193,78 @@ function throwIfInstanceExists(uuid, options)
         "query, or leave out Identifier to store a new query.", uuid)
 end
 
-function replaceStoredQuery(uuid, query, storedSpace, options)
+function replaceStoredQuery(uuid, query, stored, options)
 % replaceStoredQuery - Delete the query stored under uuid and store query there
-    if options.Space ~= "" && options.Space ~= storedSpace
+%
+%   When storing query fails after the delete, the old query is stored
+%   again under uuid, and the error says whether that worked.
+    if options.Space ~= "" && options.Space ~= stored.Space
         error("OMKG:kgsavequery:SpaceMismatch", ...
             "The query %s is stored in the space ""%s"", not ""%s"". Leave out " + ...
-            "Space to replace it in its space.", uuid, storedSpace, options.Space)
+            "Space to replace it in its space.", uuid, stored.Space, options.Space)
     end
 
     options.InstanceClient.deleteInstance(uuid, Server=options.Server);
     try
-        options.Client.saveQuery(uuid, query, "space", storedSpace, Server=options.Server);
+        options.Client.saveQuery(uuid, query, "space", stored.Space, Server=options.Server);
     catch cause
+        try
+            options.Client.saveQuery(uuid, stored.Payload, "space", stored.Space, ...
+                Server=options.Server);
+            restoreText = "The old query was stored again under the same UUID.";
+        catch restoreCause
+            restoreText = sprintf("Storing the old query again failed too (%s).", ...
+                restoreCause.message);
+        end
         ME = MException("OMKG:kgsavequery:ReplaceFailed", ...
-            "The query %s was deleted, but storing the new query failed. Store " + ...
-            "it with kgsavequery(query, Identifier=""%s"", Space=""%s"").", ...
-            uuid, uuid, storedSpace);
+            "Storing the new query under %s failed after the old query was deleted. %s", ...
+            uuid, restoreText);
         throw(ME.addCause(cause))
     end
+end
+
+function text = extractDataObject(body)
+% extractDataObject - The text of the top-level "data" object of a KG response
+%
+%   jsondecode turns keys such as "@id" and full IRIs into field names, so
+%   the object is cut from the response text to keep its keys unchanged.
+    chars = char(body);
+    depth = 0;
+    isInString = false;
+    isEscaped = false;
+    tokenStart = 0;
+    valueStart = 0;
+    for i = 1:numel(chars)
+        c = chars(i);
+        if isInString
+            if isEscaped
+                isEscaped = false;
+            elseif c == '\'
+                isEscaped = true;
+            elseif c == '"'
+                isInString = false;
+                isDataKey = depth == 1 && valueStart == 0 ...
+                    && strcmp(chars(tokenStart+1:i-1), 'data');
+                if isDataKey
+                    offset = regexp(chars(i+1:end), '^\s*:\s*\{', 'end', 'once');
+                    if ~isempty(offset)
+                        valueStart = i + offset;
+                    end
+                end
+            end
+        elseif c == '"'
+            isInString = true;
+            tokenStart = i;
+        elseif c == '{' || c == '['
+            depth = depth + 1;
+        elseif c == '}' || c == ']'
+            depth = depth - 1;
+            if valueStart > 0 && depth == 1
+                text = string(chars(valueStart:i));
+                return
+            end
+        end
+    end
+    error("OMKG:kgsavequery:UnreadableQuery", ...
+        "The KG response for the stored query holds no ""data"" object.")
 end

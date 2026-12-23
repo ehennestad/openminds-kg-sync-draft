@@ -66,7 +66,7 @@ The functions for reading and writing instances are at the top level. The functi
 | | `From`, `Size` | `0`, `100` | Paging; the second output `nextPage` returns the next page. A size is always sent, as for `kglist`. |
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
-| `kgsavequery` | `Identifier` | `""` | A stored query to replace: it is deleted and the new query is stored under the same UUID in its space, because the KG merges a query sent to an existing record into it. An unused UUID stores a new query under it; the UUID of another instance is refused. `""` stores a new query under a new UUID. |
+| `kgsavequery` | `Identifier` | `""` | A stored query to replace: it is deleted and the new query is stored under the same UUID in its space, because the KG merges a query sent to an existing record into it. An unused UUID stores a new query under it; the UUID of another instance is refused. The query is checked to be a JSON object before any request, and the old query is stored again if storing the new one fails. `""` stores a new query under a new UUID. |
 | | `Space` | `"myspace"` | Space of a new query. With the `Identifier` of a stored query it must name that query's space. |
 | | `Server`, `Client`, `InstanceClient` | preference, new `QueriesClient`, new `InstancesClient` | `InstanceClient` looks up the instance under `Identifier` and deletes the stored query. |
 | `kgsave` | `Space`, `Server` | preferences | Space for new instances; KG server. |
@@ -105,9 +105,10 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:kgdownload:NoRepository` | The dataset version has no file repository, or it could not be read. |
 | `OMKG:kgdownload:UnsupportedRepository` | The repository IRI is neither a data-proxy bucket nor a CSCS object store container. |
 | `OMKG:kgquery:NotInstanceShaped` | `kgquery` with `AsOpenMINDS` `true` got a result without `"@id"` or `"@type"`. |
-| `OMKG:kgsavequery:NotAQuery` | `kgsavequery` was given the `Identifier` of a KG instance that is not a stored query. |
+| `OMKG:kgsavequery:InvalidQuery` | `kgsavequery` was given text that is not a JSON object; nothing is sent. |
+| `OMKG:kgsavequery:NotAQuery` | `kgsavequery` was given the `Identifier` of a KG instance that is not a stored query, or of a record with the query type that also has another type or openMINDS properties. |
 | `OMKG:kgsavequery:SpaceMismatch` | `kgsavequery` was given a `Space` other than the space of the stored query under `Identifier`. |
-| `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the message names the call that stores it. |
+| `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the old query is stored again, and the message says whether that worked. |
 | `OMKG:curation:UnreleaseFailed` | `omkg.curation.unrelease` could not unrelease one or more released instances; the others are unreleased, and the message lists the failed ones. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |

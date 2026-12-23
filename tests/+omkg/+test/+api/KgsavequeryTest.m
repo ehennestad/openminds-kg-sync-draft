@@ -103,19 +103,86 @@ classdef KgsavequeryTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
         end
 
-        function testFailedStoreAfterDeleteNamesTheQuery(testCase)
+        function testFailedStoreRestoresTheOldQuery(testCase)
             testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
             testCase.Client.setSaveQueryError( ...
-                MException("EBRAINS:KG_API:saveQuery:BadRequest", "Invalid query."));
+                MException("EBRAINS:KG_API:saveQuery:BadGateway", "Bad gateway"), 1);
 
             try
                 testCase.save(Identifier=testCase.StoredUUID);
                 testCase.verifyFail("kgsavequery did not error.")
             catch ME
                 testCase.verifyEqual(ME.identifier, 'OMKG:kgsavequery:ReplaceFailed')
-                testCase.verifySubstring(ME.message, 'Space="collab-lab"')
-                testCase.verifyEqual(ME.cause{1}.identifier, 'EBRAINS:KG_API:saveQuery:BadRequest')
+                testCase.verifySubstring(ME.message, 'The old query was stored again')
+                testCase.verifyEqual(ME.cause{1}.identifier, 'EBRAINS:KG_API:saveQuery:BadGateway')
             end
+            restored = testCase.Client.SavedQueries;
+            testCase.verifyNumElements(restored, 1)
+            testCase.verifyEqual(restored.Identifier, testCase.StoredUUID)
+            testCase.verifyEqual(optionValue(restored.Options, "space"), "collab-lab")
+            % The old query is sent back with its keys as the KG returned them
+            testCase.verifySubstring(restored.Payload, ...
+                '"https://core.kg.ebrains.eu/vocab/query/meta":{"https://core.kg.ebrains.eu/vocab/query/name":"stored"}')
+            testCase.verifyTrue(startsWith(restored.Payload, "{") && endsWith(restored.Payload, "}"))
+            testCase.verifyFalse(contains(restored.Payload, '"message"'))
+        end
+
+        function testFailedRestoreIsReported(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
+            testCase.Client.setSaveQueryError( ...
+                MException("EBRAINS:KG_API:saveQuery:BadGateway", "Bad gateway"), 2);
+
+            try
+                testCase.save(Identifier=testCase.StoredUUID);
+                testCase.verifyFail("kgsavequery did not error.")
+            catch ME
+                testCase.verifyEqual(ME.identifier, 'OMKG:kgsavequery:ReplaceFailed')
+                testCase.verifySubstring(ME.message, 'Storing the old query again failed too')
+            end
+        end
+
+        function testTextThatIsNotJsonIsRefusedBeforeAnyRequest(testCase)
+            % For example a file name passed without fileread
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
+
+            testCase.verifyError(@() kgsavequery("datasetsByName.json", ...
+                Identifier=testCase.StoredUUID, Client=testCase.Client, ...
+                InstanceClient=testCase.InstanceClient), "OMKG:kgsavequery:InvalidQuery")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
+            testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+
+        function testJsonSyntaxErrorIsRefused(testCase)
+            testCase.verifyError(@() kgsavequery('{"meta": {"name": "datasets"}', ...
+                Client=testCase.Client, InstanceClient=testCase.InstanceClient), ...
+                "OMKG:kgsavequery:InvalidQuery")
+            testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+
+        function testJsonArrayIsRefused(testCase)
+            testCase.verifyError(@() kgsavequery('[{"meta": {}}]', ...
+                Client=testCase.Client, InstanceClient=testCase.InstanceClient), ...
+                "OMKG:kgsavequery:InvalidQuery")
+        end
+
+        function testQueryTypedRecordOfAnotherTypeIsRefused(testCase)
+            % An instance that a query was merged into keeps its own type
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "dataset", ...
+                OtherTypes="https://openminds.om-i.org/types/Dataset")
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID), ...
+                "OMKG:kgsavequery:NotAQuery")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
+            testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+
+        function testQueryTypedRecordWithOpenMindsPropertiesIsRefused(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "dataset", ...
+                Members='"https://openminds.om-i.org/props/fullName":"A dataset"')
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID), ...
+                "OMKG:kgsavequery:NotAQuery")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
         end
 
         function testServerIsForwarded(testCase)
