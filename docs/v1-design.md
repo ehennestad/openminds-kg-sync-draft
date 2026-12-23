@@ -53,7 +53,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `kglist` | `Space` | `""` | KG space; `""` lists every space the user may read, `"auto"` picks the space from the space table. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Filter` | none | Struct of property names and values; list only instances whose properties hold every value (text compared ignoring case, links by identifier). |
-| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` lists the next page. |
+| | `From`, `Size` | `0`, `100` | Paging; the second output `nextPage` lists the next page. A size is always sent: the KG returns every instance and ignores `from` in a request without one. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
 | `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` (`Space` `""`: every readable space) | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | |
@@ -63,7 +63,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgquery` | `Parameters` | none | Values of the query's filter parameters, a struct. |
 | | `Stage` | `"RELEASED"` | One stage. |
 | | `Spaces` | every readable space | Restrict the results to these spaces. |
-| | `From`, `Size` | `0`, KG page size | Paging; the second output `nextPage` returns the next page. |
+| | `From`, `Size` | `0`, `100` | Paging; the second output `nextPage` returns the next page. A size is always sent, as for `kglist`. |
 | | `AsOpenMINDS` | `true` | Read the results as openMINDS instances; `false` returns the decoded KG data. |
 | | `Server`, `Client` | preference, new `QueriesClient` | |
 | `kgsavequery` | `Identifier` | `""` | A stored query to replace: it is deleted and the new query is stored under the same UUID in its space, because the KG merges a query sent to an existing record into it. An unused UUID stores a new query under it; the UUID of another instance is refused. `""` stores a new query under a new UUID. |

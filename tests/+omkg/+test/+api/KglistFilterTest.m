@@ -88,6 +88,14 @@ classdef KglistFilterTest < matlab.unittest.TestCase
             testCase.verifyFalse(isfield(sent, "restrictToSpaces"))
         end
 
+        function testQuerySendsTheDefaultSize(testCase)
+            kglist("Person", Filter=struct("familyName", "Doe"), ...
+                Client=testCase.Client, QueryClient=testCase.QueryClient);
+
+            sent = struct(testCase.QueryClient.QueryOptions{1}{:});
+            testCase.verifyEqual(sent.size, uint64(100))
+        end
+
         function testFilterOnALinkedInstanceMatchesItsKgIdentifier(testCase)
             contact = openminds.core.actors.ContactInformation('email', "jane@example.org");
             contact.id = testCase.KgPrefix + testCase.Uuids(1);
