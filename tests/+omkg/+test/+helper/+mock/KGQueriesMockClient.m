@@ -1,7 +1,12 @@
 classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 % KGQueriesMockClient - KG query API client that answers from set responses
 %
-%   saveQuery records each query it is given in SavedQueries.
+%   saveQuery records each query it is given in SavedQueries, or throws
+%   the error set with setSaveQueryError.
+%
+%   getQuery answers for the queries added with addStoredQuery and, like
+%   the real client, throws EBRAINS:KG_API:getQuery:NotFound for any other
+%   identifier. The stored query holds only its "@id" and its space.
 %
 %   runDynamicQuery and runQueryById record each query and return the next
 %   response queued with addQueryResponse, or no results when the queue is
@@ -34,6 +39,12 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 
     properties (Access = private)
         Responses (1,:) cell = {}
+
+        % UUIDs and spaces of the queries getQuery finds
+        StoredQueryUUIDs (1,:) string = string.empty(1, 0)
+        StoredQuerySpaces (1,:) string = string.empty(1, 0)
+
+        SaveQueryError = MException.empty
     end
 
     methods
@@ -47,7 +58,41 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
             result = obj.nextResponse();
         end
 
+        function addStoredQuery(obj, uuid, space)
+            obj.StoredQueryUUIDs(end+1) = uuid;
+            obj.StoredQuerySpaces(end+1) = space;
+        end
+
+        function setSaveQueryError(obj, exception)
+            obj.SaveQueryError = exception;
+        end
+
+        function result = getQuery(obj, identifier, serverOptions, responseOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGQueriesMockClient
+                identifier (1,1) string
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod" %#ok<INUSA>
+                responseOptions.RawOutput (1,1) logical = false
+            end
+            isStored = obj.StoredQueryUUIDs == identifier;
+            if ~any(isStored)
+                error("EBRAINS:KG_API:getQuery:NotFound", "Query %s not found.", identifier)
+            end
+            % The KG answers in normalized JSON-LD, so the space is under
+            % its full IRI.
+            text = sprintf('{"data":{"@id":"%s/%s","https://core.kg.ebrains.eu/vocab/meta/space":"%s"}}', ...
+                omkg.internal.constants.KgInstanceIRIPrefix, identifier, obj.StoredQuerySpaces(isStored));
+            if responseOptions.RawOutput
+                result = text;
+            else
+                result = jsondecode(text).data;
+            end
+        end
+
         function result = saveQuery(obj, identifier, jsonldPayload, varargin)
+            if ~isempty(obj.SaveQueryError)
+                throw(obj.SaveQueryError)
+            end
             obj.SavedQueries(end+1) = struct('Identifier', string(identifier), ...
                 'Payload', string(jsonldPayload), 'Options', {varargin});
             result = struct();

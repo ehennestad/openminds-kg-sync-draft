@@ -1,5 +1,5 @@
 classdef KgsavequeryTest < matlab.unittest.TestCase
-% KgsavequeryTest - Store queries with kgsavequery (mock KGQueriesMockClient)
+% KgsavequeryTest - Store queries with kgsavequery (mock query and instance clients)
 
     properties (Constant)
         Query = '{"@context":{"@vocab":"https://core.kg.ebrains.eu/vocab/query/"},"meta":{"name":"datasets"}}'
@@ -8,18 +8,24 @@ classdef KgsavequeryTest < matlab.unittest.TestCase
 
     properties
         Client omkg.test.helper.mock.KGQueriesMockClient
+        InstanceClient omkg.test.helper.mock.KGIntancesAPIMockClient
     end
 
     methods (TestMethodSetup)
         function isolate(testCase)
             testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
             testCase.Client = omkg.test.helper.mock.KGQueriesMockClient();
+            % By default nothing is stored under any UUID; the real client
+            % answers NotFound.
+            testCase.InstanceClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            testCase.InstanceClient.setError("getInstance", ...
+                MException("EBRAINS:KG_API:getInstance:NotFound", "Instance not found."));
         end
     end
 
     methods (Test)
         function testNewQueryIsStoredInThePrivateSpace(testCase)
-            identifier = kgsavequery(testCase.Query, Client=testCase.Client);
+            identifier = testCase.save();
 
             saved = testCase.Client.SavedQueries;
             testCase.verifyNumElements(saved, 1)
@@ -32,50 +38,111 @@ classdef KgsavequeryTest < matlab.unittest.TestCase
         end
 
         function testEachNewQueryGetsItsOwnIdentifier(testCase)
-            first = kgsavequery(testCase.Query, Client=testCase.Client);
-            second = kgsavequery(testCase.Query, Client=testCase.Client);
+            first = testCase.save();
+            second = testCase.save();
 
             testCase.verifyNotEqual(first, second)
         end
 
         function testNewQueryInAGivenSpace(testCase)
-            kgsavequery(testCase.Query, Space="collab-lab", Client=testCase.Client);
+            testCase.save(Space="collab-lab");
 
             testCase.verifyEqual(optionValue(testCase.Client.SavedQueries.Options, "space"), ...
                 "collab-lab")
         end
 
-        function testReplacingAQuerySendsNoSpace(testCase)
-            identifier = kgsavequery(testCase.Query, ...
-                Identifier=omkg.internal.constants.KgInstanceIRIPrefix + "/" + testCase.StoredUUID, ...
-                Client=testCase.Client);
+        function testReplacingAQueryDeletesItAndStoresTheNewOneInItsSpace(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
 
+            identifier = testCase.save(Identifier=omkg.internal.constants.KgInstanceIRIPrefix ...
+                + "/" + testCase.StoredUUID);
+
+            testCase.verifyTrue(testCase.InstanceClient.wasCalledWith( ...
+                "deleteInstance", 1, testCase.StoredUUID))
             saved = testCase.Client.SavedQueries;
             testCase.verifyEqual(saved.Identifier, testCase.StoredUUID)
-            testCase.verifyFalse(any(cellfun(@(option) isequal(option, "space"), saved.Options)))
+            testCase.verifyEqual(optionValue(saved.Options, "space"), "collab-lab")
             testCase.verifyEqual(identifier, ...
                 omkg.internal.constants.KgInstanceIRIPrefix + "/" + testCase.StoredUUID)
         end
 
-        function testReplacingAQueryWithASpaceSendsIt(testCase)
-            kgsavequery(testCase.Query, Identifier=testCase.StoredUUID, Space="collab-lab", ...
-                Client=testCase.Client);
+        function testReplacingAQueryInItsOwnSpace(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "myspace")
 
-            testCase.verifyEqual(optionValue(testCase.Client.SavedQueries.Options, "space"), ...
-                "collab-lab")
+            testCase.save(Identifier=testCase.StoredUUID, Space="myspace");
+
+            testCase.verifyEqual(optionValue(testCase.Client.SavedQueries.Options, "space"), "myspace")
+        end
+
+        function testReplacingAQueryInAnotherSpaceErrors(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "myspace")
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID, ...
+                Space="collab-lab"), "OMKG:kgsavequery:SpaceMismatch")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
+            testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+
+        function testIdentifierOfAnotherInstanceErrors(testCase)
+            testCase.InstanceClient.clearErrors()
+            testCase.InstanceClient.setInstanceResponse(struct("x_id", ...
+                omkg.internal.constants.KgInstanceIRIPrefix + "/" + testCase.StoredUUID));
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID), ...
+                "OMKG:kgsavequery:NotAQuery")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
+            testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+
+        function testUnusedIdentifierStoresANewQueryUnderIt(testCase)
+            testCase.save(Identifier=testCase.StoredUUID);
+
+            saved = testCase.Client.SavedQueries;
+            testCase.verifyEqual(saved.Identifier, testCase.StoredUUID)
+            testCase.verifyEqual(optionValue(saved.Options, "space"), "myspace")
+            testCase.verifyEqual(testCase.InstanceClient.getCallCount("deleteInstance"), 0)
+        end
+
+        function testFailedStoreAfterDeleteNamesTheQuery(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
+            testCase.Client.setSaveQueryError( ...
+                MException("EBRAINS:KG_API:saveQuery:BadRequest", "Invalid query."));
+
+            try
+                testCase.save(Identifier=testCase.StoredUUID);
+                testCase.verifyFail("kgsavequery did not error.")
+            catch ME
+                testCase.verifyEqual(ME.identifier, 'OMKG:kgsavequery:ReplaceFailed')
+                testCase.verifySubstring(ME.message, 'Space="collab-lab"')
+                testCase.verifyEqual(ME.cause{1}.identifier, 'EBRAINS:KG_API:saveQuery:BadRequest')
+            end
         end
 
         function testServerIsForwarded(testCase)
-            kgsavequery(testCase.Query, Server="prod", Client=testCase.Client);
+            testCase.save(Server="prod");
 
             testCase.verifyEqual(optionValue(testCase.Client.SavedQueries.Options, "Server"), ...
                 ebrains.kg.enum.KGServer("prod"))
         end
 
         function testInvalidIdentifierErrors(testCase)
-            testCase.verifyError(@() kgsavequery(testCase.Query, Identifier="not-a-uuid", ...
-                Client=testCase.Client), "OMKG:validator:InvalidUUID")
+            testCase.verifyError(@() testCase.save(Identifier="not-a-uuid"), "OMKG:validator:InvalidUUID")
             testCase.verifyEmpty(testCase.Client.SavedQueries)
+        end
+    end
+
+    methods (Access = private)
+        function identifier = save(testCase, options)
+        % save - Call kgsavequery with the test's query and mock clients
+            arguments
+                testCase
+                options.Identifier (1,1) string
+                options.Space (1,1) string
+                options.Server (1,1) string
+            end
+            args = namedargs2cell(options);
+            identifier = kgsavequery(testCase.Query, args{:}, Client=testCase.Client, ...
+                InstanceClient=testCase.InstanceClient);
         end
     end
 end
