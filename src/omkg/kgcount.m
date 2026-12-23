@@ -6,8 +6,9 @@ function count = kgcount(type, options)
 %   count = kgcount(type, Name, Value)
 %
 % Description:
-%   Returns the number of instances of the given type in a KG space, the
-%   number kglist with the same options would list page by page.
+%   Returns the number of instances of the given type, in one KG space or
+%   in every space the user may read, the number kglist with the same
+%   options would list page by page.
 %
 %   Without Filter, kgcount lists one instance with the instances endpoint
 %   (InstancesClient.listInstances) and reads the total the KG reports.
@@ -25,8 +26,8 @@ function count = kgcount(type, options)
 % Name-Value Arguments:
 %   Space - KG space to count in
 %       Type: string
-%       Default: the "DefaultSpace" preference. "auto" picks the space the
-%       space configuration names for the type.
+%       Default: "", every space the user may read. "auto" picks the space
+%       the space configuration names for the type.
 %
 %   Stage - Stage to count in: "RELEASED" (default) or "IN_PROGRESS"
 %
@@ -60,7 +61,7 @@ function count = kgcount(type, options)
 
     arguments
         type (1,1) openminds.enum.Types
-        options.Space (1,1) string = omkg.getpref("DefaultSpace")
+        options.Space (1,1) string = ""
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
         options.Filter (1,1) struct {omkg.internal.validator.mustNameProperties(options.Filter, type)}
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
@@ -86,7 +87,9 @@ function count = readTotal(type, space, options)
 % readTotal - The total the instances endpoint reports for a type
 %
 %   The decoded response (RawOutput=false) holds only its data array, so
-%   the response text is read for its "total" field.
+%   the response text is read for its "total" field. listInstances sends
+%   no space when space is "", and the KG then counts every space the
+%   user may read.
     body = options.Client.listInstances(type, "stage", options.Stage, ...
         "space", space, "from", 0, "size", 1, "returnTotalResults", true, ...
         "Server", options.Server, "RawOutput", true);
@@ -100,11 +103,15 @@ function count = countMatches(type, space, options)
 
     query = omkg.internal.kg.buildFilterQuery(type, options.Filter);
 
+    request = {"stage", options.Stage, "size", PAGE_SIZE, "Server", options.Server};
+    % A query without restrictToSpaces runs over every space the user may read.
+    if space ~= ""
+        request = [request, {"restrictToSpaces", space}];
+    end
+
     count = 0;
     while true
-        matches = options.QueryClient.runDynamicQuery(query, "stage", options.Stage, ...
-            "from", count, "size", PAGE_SIZE, "restrictToSpaces", space, ...
-            "Server", options.Server);
+        matches = options.QueryClient.runDynamicQuery(query, "from", count, request{:});
         if isempty(matches)
             break
         end
