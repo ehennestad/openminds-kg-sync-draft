@@ -35,7 +35,7 @@ function status = releaseStatus(target, options)
 % Example:
 %   status = omkg.curation.releaseStatus(datasetIdentifier)
 %
-% See also: omkg.curation.release, kgpull
+% See also: omkg.curation.release, omkg.curation.unrelease, kgpull
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}
