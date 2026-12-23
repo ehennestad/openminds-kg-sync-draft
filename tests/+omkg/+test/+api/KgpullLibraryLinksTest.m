@@ -66,6 +66,35 @@ classdef KgpullLibraryLinksTest < matlab.unittest.TestCase
             testCase.verifyTrue(cache.isKnown(testCase.LicenseKgIri))
             testCase.verifyEqual(cache.lookup(testCase.LicenseKgIri), testCase.LicenseOpenMindsIri)
         end
+
+        function testLinkToLicenseRequestedInSameCall(testCase)
+            % The license is requested itself, so it is not downloaded as
+            % a linked node. The link must read the same as without it.
+            testCase.MockClient.setBulkResponse( ...
+                {testCase.createDatasetVersionKgNode(), testCase.createLicenseKgNode()});
+
+            instances = kgpull([testCase.DatasetVersionIri, testCase.LicenseKgIri], ...
+                Client=testCase.MockClient);
+
+            license = instances{1}.license(1);
+            testCase.verifyClass(license, 'openminds.core.data.License')
+            testCase.verifyEqual(string(license.id), testCase.LicenseOpenMindsIri)
+            testCase.verifyEqual(string(instances{2}.id), testCase.LicenseKgIri, ...
+                'The requested license itself should keep its KG IRI')
+            testCase.verifyEqual(testCase.MockClient.countBulkCalls(false), 1, ...
+                'The license should not be downloaded a second time')
+        end
+
+        function testRequestedLicenseIsRecordedInCache(testCase)
+            testCase.MockClient.setInstanceResponse(testCase.createLicenseKgNode());
+
+            license = kgpull(testCase.LicenseKgIri, Client=testCase.MockClient);
+
+            testCase.verifyEqual(string(license.id), testCase.LicenseKgIri)
+            cache = omkg.internal.ControlledInstanceCache.instance();
+            testCase.assertTrue(cache.isKnown(testCase.LicenseKgIri))
+            testCase.verifyEqual(cache.lookup(testCase.LicenseKgIri), testCase.LicenseOpenMindsIri)
+        end
     end
 
     methods (Access = private)
