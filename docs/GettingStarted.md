@@ -191,7 +191,7 @@ Important: Deletion is permanent! Always double\-check before deleting.
 
 # Tutorial Complete
 
- Congratulations! You've learned the basics of openMINDS KG Sync.
+Congratulations! You've learned the basics of openMINDS KG Sync.
 
 
 What you've accomplished:
