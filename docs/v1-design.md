@@ -33,7 +33,7 @@ The functions for reading and writing instances are at the top level. The functi
 | `kgsave(instances, Name=Value)` | Create or update instances, and the linked instances they reach. Takes an `openminds.Node` array or the cell array `kgpull` and `kglist` return for mixed types. The second output is a table of what was written (action, type, name, KG IRI, space, matched, payload). |
 | `kgdelete(target, Name=Value)` | Delete instances, by instance or by identifier. |
 | `omkg.curation.release(target, Name=Value)` | Release instances, by instance or by identifier. Only the given instances are released. |
-| `omkg.curation.unrelease(target, Name=Value)` | Withdraw the released version of instances; they stay as drafts. A released instance must be unreleased before it can be deleted or moved. |
+| `omkg.curation.unrelease(target, Name=Value)` | Withdraw the released version of instances; they stay as drafts. A released instance must be unreleased before it can be deleted or moved. An instance that is not released is skipped; after a failure the rest are still unreleased, and the error lists the failed ones. |
 | `omkg.curation.move(target, space, Name=Value)` | Move instances to another KG space. They keep their KG identifiers; a released instance cannot be moved. |
 | `omkg.curation.releaseStatus(target, Name=Value)` | The release status of each instance itself: `"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`. |
 | `kgspaces(Name=Value)` | List the KG spaces the user can read, with the user's permissions in each, as a table. |
@@ -108,6 +108,7 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:kgsavequery:NotAQuery` | `kgsavequery` was given the `Identifier` of a KG instance that is not a stored query. |
 | `OMKG:kgsavequery:SpaceMismatch` | `kgsavequery` was given a `Space` other than the space of the stored query under `Identifier`. |
 | `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the message names the call that stores it. |
+| `OMKG:curation:UnreleaseFailed` | `omkg.curation.unrelease` could not unrelease one or more released instances; the others are unreleased, and the message lists the failed ones. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
 | `OMKG:kgsave:SaveFailed` | Saving an instance failed; the KG or client error is `ME.cause{1}`. |

@@ -45,6 +45,8 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         % Error simulation
         ErrorToThrow = []
         MethodsToError = string.empty()
+        % Errors thrown only for one identifier, set with setErrorFor
+        IdentifierErrors = struct('method', {}, 'identifier', {}, 'error', {})
 
         % Call tracking
         Calls = struct('method', {}, 'timestamp', {}, 'args', {}, 'options', {})
@@ -140,9 +142,17 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             end
         end
 
+        function setErrorFor(obj, methodName, identifier, exception)
+            % setErrorFor - Throw an error from a method for one identifier only
+            %   Supported by unreleaseInstance.
+            obj.IdentifierErrors(end+1) = struct('method', string(methodName), ...
+                'identifier', string(identifier), 'error', exception);
+        end
+
         function clearErrors(obj)
             obj.ErrorToThrow = [];
             obj.MethodsToError = string.empty();
+            obj.IdentifierErrors(:) = [];
         end
 
         %% KG API Method Implementations
@@ -339,6 +349,11 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             obj.recordCall('unreleaseInstance', {identifier}, struct('serverOptions', serverOptions));
             obj.checkForError('unreleaseInstance');
+            isSet = string({obj.IdentifierErrors.method}) == "unreleaseInstance" ...
+                & string({obj.IdentifierErrors.identifier}) == identifier;
+            if any(isSet)
+                throw(obj.IdentifierErrors(find(isSet, 1)).error)
+            end
         end
 
         function result = getReleaseStatus(obj, identifier, requiredParams, serverOptions)
