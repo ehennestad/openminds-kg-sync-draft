@@ -15,6 +15,8 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         SingleVersionDatasetUUID = "55555555-5555-4555-8555-555555555555"
         NoRepositoryVersionUUID = "66666666-6666-4666-8666-666666666666"
         PersonUUID = "77777777-7777-4777-8777-777777777777"
+        LicensedVersionUUID = "88888888-8888-4888-8888-888888888888"
+        LicenseUUID = "99999999-9999-4999-8999-999999999999"
 
         RepositoryIRI = "https://object.cscs.ch/v1/AUTH_63ea6845b1d34ad7a43c8158d9572867/hbp-d000017_Test_pub"
         BucketName = "p63ea6-hbp-d000017_Test_pub"
@@ -113,6 +115,20 @@ classdef KgdownloadTest < matlab.unittest.TestCase
                 "The author of the version should not be read")
         end
 
+        function testReadsALibraryLinkWithoutCuratorRights(testCase)
+            % A user without curator rights is refused GET /instances/{id};
+            % the one library link of the version is read in bulk instead.
+            testCase.KgClient.RefusesSingleInstanceReads = true;
+
+            actions = kgdownload(testCase.LicensedVersionUUID, testCase.Folder, DryRun=true, ...
+                Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(height(actions), 2)
+            testCase.verifyTrue(ismember(testCase.LicenseUUID, ...
+                erase(testCase.KgClient.RequestedIdentifiers, testCase.KgPrefix)), ...
+                "The license link should be read")
+        end
+
         function testRefusesAVersionWithoutRepository(testCase)
             testCase.verifyError(@() kgdownload(testCase.NoRepositoryVersionUUID, testCase.Folder, ...
                 DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
@@ -157,12 +173,18 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             singleVersionDataset = node(testCase.SingleVersionDatasetUUID, "Dataset", ["fullName", "hasVersion"], ...
                 {'Single version dataset', {link(testCase.VersionUUID)}});
             person = node(testCase.PersonUUID, "Person", ["givenName", "familyName"], {'Jane', 'Doe'});
+            licensedVersion = node(testCase.LicensedVersionUUID, "DatasetVersion", ...
+                ["versionIdentifier", "repository", "license"], ...
+                {'v1.0', link(testCase.RepositoryUUID), link(testCase.LicenseUUID)});
+            license = node(testCase.LicenseUUID, "License", ["fullName", "shortName"], ...
+                {'Test license', 'TL'});
 
             pages = struct( ...
-                "DatasetVersion", {{version, otherVersion, noRepositoryVersion}}, ...
+                "DatasetVersion", {{version, otherVersion, noRepositoryVersion, licensedVersion}}, ...
                 "FileRepository", {{repository}}, ...
                 "Dataset", {{dataset, singleVersionDataset}}, ...
-                "Person", {{person}});
+                "Person", {{person}}, ...
+                "License", {{license}});
 
             mkdir(fullfile(folder, "bodies"))
             rows = "label,bodyFile";
