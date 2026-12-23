@@ -388,11 +388,16 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             if responseOptions.RawOutput
                 % The response text of one stage: one entry per identifier,
-                % holding InstanceResponse unless the stage is listed in
+                % holding the node of BulkResponse with that identifier, or
+                % else InstanceResponse, unless the stage is listed in
                 % MissingInStages.
                 entries = containers.Map();
-                if ~isempty(obj.InstanceResponse) && ~any(obj.MissingInStages == stage)
-                    entries(char(identifiers(1))) = struct('data', obj.InstanceResponse);
+                node = obj.findBulkNode(identifiers(1));
+                if isempty(node)
+                    node = obj.InstanceResponse;
+                end
+                if ~isempty(node) && ~any(obj.MissingInStages == stage)
+                    entries(char(identifiers(1))) = struct('data', node);
                 end
                 result = ['{"data":', jsonencode(entries), '}'];
                 return
@@ -548,6 +553,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             end
         end
 
+        function count = countRequestsFor(obj, identifier)
+            % countRequestsFor - Number of getInstance and getInstancesBulk calls that ask for identifier
+            uuid = omkg.internal.util.getIdentifierUUID(identifier);
+            calls = [obj.getCallsFor('getInstance'), obj.getCallsFor('getInstancesBulk')];
+            count = sum(arrayfun(@(call) any(endsWith(string(call.args{1}), uuid)), calls));
+        end
+
         function count = countBulkCalls(obj, rawOutput)
             % countBulkCalls - Number of getInstancesBulk calls with the given RawOutput
             %
@@ -640,6 +652,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 page = cell(1, 0);
             else
                 page = list(first:last);
+            end
+        end
+
+        function node = findBulkNode(obj, identifier)
+            % findBulkNode - The node of BulkResponse whose @id ends with the identifier's UUID, or []
+            node = [];
+            uuid = omkg.internal.util.getIdentifierUUID(identifier);
+            nodes = obj.BulkResponse;
+            if ~iscell(nodes)
+                nodes = num2cell(nodes);
+            end
+            for i = 1:numel(nodes)
+                if isstruct(nodes{i}) && isfield(nodes{i}, 'x_id') && endsWith(string(nodes{i}.x_id), uuid)
+                    node = nodes{i};
+                    return
+                end
             end
         end
 

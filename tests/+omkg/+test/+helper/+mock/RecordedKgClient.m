@@ -21,6 +21,11 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
 %   request errors with the client's NotFound identifier, a bulk request
 %   leaves it out. RequestedIdentifiers records the identifiers asked for.
 %
+%   With RefusesSingleInstanceReads true, getInstance, and getInstancesBulk
+%   for one identifier without RawOutput, error with the client's Forbidden
+%   identifier: the real client sends both to GET /instances/{id}, which
+%   refuses a user without curator rights in the instance's space.
+%
 %   Example:
 %       client = omkg.test.helper.mock.RecordedKgClient(recordingFolder);
 %       people = kglist("Person", Client=client);
@@ -34,6 +39,11 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
 
         % Identifiers given to getInstance and getInstancesBulk, in order
         RequestedIdentifiers (1,:) string = string.empty(1, 0)
+    end
+
+    properties
+        % Whether reads that go to GET /instances/{id} are refused (403)
+        RefusesSingleInstanceReads (1,1) logical = false
     end
 
     properties (Access = private)
@@ -70,6 +80,7 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
 
         function result = getInstance(obj, identifier, varargin)
             obj.RequestedIdentifiers(end+1) = identifier;
+            obj.refuseSingleInstanceRead(identifier)
             result = obj.getNode(identifier);
         end
 
@@ -90,6 +101,7 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
                 return
             end
             if isscalar(identifiers)
+                obj.refuseSingleInstanceRead(identifiers)
                 result = obj.getNode(identifiers);
                 missingIds = string.empty(1, 0);
                 return
@@ -112,6 +124,13 @@ classdef RecordedKgClient < ebrains.kg.api.InstancesClient
     end
 
     methods (Access = private)
+        function refuseSingleInstanceRead(obj, identifier)
+            if obj.RefusesSingleInstanceReads
+                error('EBRAINS:KG_API:getInstance:Forbidden', ...
+                    'Reading "%s" by GET /instances/{id} needs curator rights.', identifier)
+            end
+        end
+
         function result = getNode(obj, identifier)
             kgIRI = toKgIRI(identifier);
             if ~isKey(obj.NodesById, kgIRI)
