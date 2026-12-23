@@ -31,5 +31,10 @@ classdef constants
         % reuse this to recognize openMINDS type IRIs in general: its v3
         % entry only covers controlledTerms/, not core/, sands/, etc.
         OpenMINDSControlledTypeIRIPrefix = ["https://openminds.ebrains.eu/controlledTerms/", "https://openminds.om-i.org/types/"]
+
+        % Start of the blank node identifier omkg.internal.KGDeserializer
+        % gives an object that a KG document embeds in a property openMINDS
+        % defines as a link. See omkg.internal.isObjectEmbeddedInLink.
+        EmbeddedObjectIdPrefix = "_:embedded-"
     end
 end

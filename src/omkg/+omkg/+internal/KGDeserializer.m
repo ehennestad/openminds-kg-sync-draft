@@ -27,6 +27,9 @@ classdef KGDeserializer < openminds.base.Deserializer
 %       * a timestamp on a date-only property becomes its date; other
 %         text that is not a date (such as a year alone) is dropped;
 %       * an empty value (null, "", []) is dropped.
+%   - An object embedded in a property that openMINDS defines as a link is
+%     given a blank node identifier that marks it, so that kgsave writes it
+%     back as an embedded object (omkg.internal.isObjectEmbeddedInLink).
 %   - A node whose type the active openMINDS version does not have is
 %     skipped.
 %
@@ -216,6 +219,11 @@ classdef KGDeserializer < openminds.base.Deserializer
                 elseif isstruct(item) && isfield(item, 'at_type')
                     items{j} = obj.prepareNode(item, documentId, itemPath + ".");
                     keep(j) = ~isempty(items{j});
+                    if keep(j) && ~isfield(item, 'at_id') ...
+                            && metaType.isPropertyWithLinkedType(propertyName)
+                        items{j}.at_id = char(omkg.internal.constants.EmbeddedObjectIdPrefix ...
+                            + matlab.lang.internal.uuid());
+                    end
                 elseif isTextScalar(item) && metaType.isPropertyWithLinkedType(propertyName)
                     [items{j}, keep(j)] = obj.textToLink(item, documentId, itemPath);
                 else

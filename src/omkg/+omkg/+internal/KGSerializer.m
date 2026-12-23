@@ -7,6 +7,10 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
 %   expects an embedded value: openMINDS_MATLAB reads the link as a
 %   reference of the embedded type, which holds nothing to write. Left
 %   out, the property keeps its KG value when an instance is updated.
+%
+%   The reverse, an object that was read embedded in a property openMINDS
+%   defines as a link (omkg.internal.isObjectEmbeddedInLink), is written
+%   embedded, as it was read.
 
 % Todo:
 %
@@ -40,6 +44,23 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
     end
 
     methods (Access = protected)
+        function values = doForLinkedEdge(obj, parentNode, propertyName, children)
+        % doForLinkedEdge - A link per child, or the child itself if it was read embedded
+            values = cell(1, numel(children));
+            for i = 1:numel(children)
+                if omkg.internal.isObjectEmbeddedInLink(children{i})
+                    value = obj.transform(children{i});
+                    if isfield(value, 'at_id')
+                        value = rmfield(value, 'at_id');
+                    end
+                    values{i} = value;
+                else
+                    values(i) = doForLinkedEdge@openminds.internal.serializer.JsonLdSerializer( ...
+                        obj, parentNode, propertyName, children(i));
+                end
+            end
+        end
+
         function values = doForEmbeddedEdge(obj, parentNode, propertyName, children)
         % doForEmbeddedEdge - No values for an embedded property that holds a reference
         %

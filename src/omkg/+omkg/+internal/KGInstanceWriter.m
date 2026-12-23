@@ -11,6 +11,14 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 % EMBEDDED PROPERTIES:
 %   - Serialized inline within parent instance
 %   - Not saved as separate KG instances
+%   - The same holds for an object the KG embeds in a property that
+%     openMINDS defines as a link (see omkg.internal.isObjectEmbeddedInLink)
+%
+% LIBRARY INSTANCES:
+%   - Never written. An instance is one when its identifier is an
+%     openMINDS instance IRI, or when "match" finds a KG instance that
+%     carries such an IRI. In the second case the instance is given that
+%     IRI, and the instances that link to it link to the library instance.
 %
 % NEW INSTANCES:
 %   An instance without a KG identifier is created, or, with
@@ -87,7 +95,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % values in one save is matched here instead.
         CreatedIdentifiers
 
-        % Existence query -> KG IRI of its one match, or "" for none. Holds
+        % Existence query -> IRI of its one match (the openMINDS IRI for a
+        % library instance, the KG IRI otherwise), or "" for none. Holds
         % the queries assertReplaceKeepsValues ran, so a save that follows
         % does not run them again.
         MatchedIdentifiers
@@ -145,7 +154,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
 
             % A library instance is never written: it is linked by its
             % openMINDS IRI, which the KG resolves (see below).
+            % An object read embedded in a link property is part of the
+            % instance that holds it, and is only written with it.
             if instance.isReference() || isLibraryInstance(instance) || ...
+                    (~options.IsEmbedded && omkg.internal.isObjectEmbeddedInLink(instance)) || ...
                     (~options.IsEmbedded && isKey(obj.SavedIdentifiers, char(string(instance.id))))
                 id = instance.id;
                 return
@@ -170,7 +182,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     % to the KG UUID of that instance.
                     continue
                 end
-                currentValue.save(obj);
+                isEmbeddedInLink = omkg.internal.isObjectEmbeddedInLink(currentValue);
+                currentValue.save(obj, 'IsEmbedded', isEmbeddedInLink);
             end
 
             % Recursively save embedded types
@@ -196,7 +209,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     end
                 end
 
-                if obj.isKgIdentifier(instanceID)
+                if omkg.internal.conversion.isOpenMindsInstanceIRI(instanceID)
+                    % The match is a library instance, which is not written
+                    writtenID = instanceID;
+                elseif obj.isKgIdentifier(instanceID)
                     obj.writeExistingInstance(instance, instanceID, jsonDoc, isMatched)
                     writtenID = instanceID;
                 else
@@ -230,8 +246,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         %     NewInstanceSaveMode "match", an instance without a KG
         %     identifier matches an existing KG instance. The local
         %     instance was not read from the KG, so replacing would clear
-        %     every KG value it does not hold. The existence queries run
-        %     here are not run again by the save that follows.
+        %     every KG value it does not hold. A match that is a library
+        %     instance is not written, so it is no error. The existence
+        %     queries run here are not run again by the save that follows.
         %   - OMKG:KGMetadataStore:ReplaceWouldDeleteValues when a KG
         %     instance was read with values left out, or holds a link
         %     where openMINDS expects an embedded value. omkg.internal.KGSerializer
@@ -259,7 +276,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             % embedded instances are written inside their parent and are
             % never matched on their own.
             pending = reshape(instances, 1, []);
-            isEmbedded = false(size(pending));
+            isEmbedded = cellfun(@omkg.internal.isObjectEmbeddedInLink, pending);
             while ~isempty(pending)
                 instance = pending{end};
                 instanceIsEmbedded = isEmbedded(end);
@@ -274,7 +291,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 if ~instanceIsEmbedded && ~obj.isKgIdentifier(string(identifier)) ...
                         && obj.NewInstanceSaveMode == "match"
                     matchedIRI = obj.findExistingInstance(instance);
-                    if matchedIRI ~= ""
+                    if obj.isKgIdentifier(matchedIRI)
                         matched(end+1) = sprintf('  %s "%s": %s', class(instance), ...
                             string(instance), matchedIRI); %#ok<AGROW>
                     end
@@ -289,7 +306,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 linked = instance.getLinkedInstances();
                 embedded = instance.getEmbeddedInstances();
                 pending = [pending, linked, embedded]; %#ok<AGROW>
-                isEmbedded = [isEmbedded, false(1, numel(linked)), true(1, numel(embedded))]; %#ok<AGROW>
+                isEmbedded = [isEmbedded, ...
+                    cellfun(@omkg.internal.isObjectEmbeddedInLink, linked), ...
+                    true(1, numel(embedded))]; %#ok<AGROW>
             end
 
             if ~isempty(matched)
@@ -321,6 +340,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         %
         %   Returns the KG IRI of the one matching instance, or "" when
         %   there is none or no existence query can be built for instance.
+        %   For a match that is a library instance, returns its openMINDS
+        %   IRI instead.
         %   queryJson is the query, or "". The query runs on the
         %   IN_PROGRESS stage, which holds every instance, released or not.
 
@@ -342,6 +363,12 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             matches = obj.QueryClient.runDynamicQuery(queryJson, ...
                 "stage", "IN_PROGRESS", "size", 2, "Server", obj.DefaultServer);
             matchedIRIs = matchIdentifiers(matches);
+            if isscalar(matchedIRIs)
+                libraryIRI = obj.findLibraryIRI(instance, matchedIRIs);
+                if libraryIRI ~= ""
+                    matchedIRIs = libraryIRI;
+                end
+            end
 
             if numel(matchedIRIs) <= 1
                 obj.MatchedIdentifiers(char(queryJson)) = char(strjoin(matchedIRIs, ""));
@@ -359,6 +386,37 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     'instance "%s" (%s, ...). Give the instance the KG identifier of the ', ...
                     'one to update, or save with NewInstanceSaveMode="create".'], ...
                     class(instance), string(instance), strjoin(matchedIRIs, ", "))
+            end
+        end
+
+        function openMindsIRI = findLibraryIRI(obj, instance, kgIRI)
+        % findLibraryIRI - The openMINDS IRI of a KG instance, or "" if it is not a library instance
+        %
+        %   instance is the local instance that matched kgIRI. The KG node
+        %   is read only when its type has library instances and its IRI is
+        %   not in omkg.internal.ControlledInstanceCache yet.
+            openMindsIRI = "";
+            cache = omkg.internal.ControlledInstanceCache.instance();
+            if cache.isKnown(kgIRI)
+                openMindsIRI = cache.lookup(kgIRI);
+                return
+            end
+
+            type = openminds.enum.Types.fromClassName(class(instance));
+            if isempty(openminds.internal.listControlledInstances(type))
+                return
+            end
+
+            kgNode = omkg.internal.kg.fetchNode(obj.InstanceClient, ...
+                omkg.internal.util.getIdentifierUUID(kgIRI), ["RELEASED", "IN_PROGRESS"], ...
+                {}, obj.DefaultServer);
+            if isempty(kgNode)
+                return
+            end
+            kgNode = omkg.internal.conversion.normalizeJsonLdKeywords(kgNode);
+            openMindsIRI = omkg.internal.conversion.getControlledInstanceIRI(kgNode);
+            if openMindsIRI ~= ""
+                cache.record(kgIRI, openMindsIRI)
             end
         end
 
@@ -558,14 +616,14 @@ function kgIRIs = matchIdentifiers(matches)
 end
 
 function tf = isLibraryInstance(instance)
-% isLibraryInstance - True for a controlled instance from the openMINDS library
+% isLibraryInstance - True for an instance from the openMINDS library
 %
 %   A library instance is identified by its openMINDS IRI and is never
-%   written to the KG. The class check alone is not enough: TermSuggestion
-%   is a controlled-term type but has no library instance, so one carrying
-%   a blank-node id is saved like any other linked node.
-    tf = openminds.utility.isControlledInstance(instance) ...
-        && omkg.internal.conversion.isOpenMindsInstanceIRI(string(instance.id));
+%   written to the KG. Its class does not tell: the library also holds
+%   instances of types that are not controlled terms, such as licenses and
+%   content types, and TermSuggestion is a controlled-term type without
+%   library instances.
+    tf = omkg.internal.conversion.isOpenMindsInstanceIRI(string(instance.id));
 end
 
 function propertyNames = embeddedLinkProperties(instance)

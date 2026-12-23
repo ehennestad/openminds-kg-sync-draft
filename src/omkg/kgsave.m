@@ -14,7 +14,14 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   and every saved instance is given its KG identifier. An instance
 %   reached more than once is written once. Instances of the openMINDS
 %   instance library (controlled terms, licenses, ...) are never written:
-%   links to them carry their openMINDS IRI, which the KG resolves.
+%   links to them carry their openMINDS IRI, which the KG resolves. A new
+%   instance that matches a library instance is given its openMINDS IRI and
+%   is not written either.
+%
+%   An object that the KG embeds in a property openMINDS defines as a link
+%   is written as it was read: inside the instance that holds it, and not
+%   as an instance of its own. Its identifier starts with "_:embedded-". To
+%   store a link instead, assign a new instance to the property.
 %
 % Input Arguments:
 %   openmindsInstance - openMINDS instances to save
@@ -66,8 +73,10 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %                               same values, as fairgraph does, and save
 %                               to it with SaveMode. Create a new instance
 %                               if there is none. Several matches raise
-%                               OMKG:KGMetadataStore:AmbiguousMatch. The
-%                               identifying properties per type are those
+%                               OMKG:KGMetadataStore:AmbiguousMatch. A
+%                               match that is a library instance is
+%                               linked to and not written.
+%                               The identifying properties per type are those
 %                               of fairgraph's existence queries, listed in
 %                               src/omkg/resources/defaults/identifying_properties.json;
 %                               an instance whose type has none, or that

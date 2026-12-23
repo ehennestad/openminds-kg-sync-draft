@@ -1,0 +1,306 @@
+classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
+% KgsaveEmbeddedInLinkTest - kgsave keeps an object embedded in a link property, and never writes a library instance
+%
+%   Some KG documents embed an object in a property openMINDS defines as a
+%   link: a WebResource with a ContentType that has only a name in format.
+%   kgsave writes the object back embedded. A new instance that matches a
+%   library instance, such as the content type text/markdown, is linked by
+%   its openMINDS IRI and is not written. The KG clients are mocks.
+
+    properties (Constant)
+        WebResourceIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000001"
+        ContentTypeIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000002"
+        DatasetVersionIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000003"
+        OrganizationIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000004"
+        ContentTypeOpenMindsIri = "https://openminds.om-i.org/instances/contentTypes/text_markdown"
+        LicenseOpenMindsIri = "https://openminds.om-i.org/instances/licenses/CC-BY-4.0"
+        PropertyPrefix = "https___openminds_om_i_org_props_"
+    end
+
+    properties
+        MockClient omkg.test.helper.mock.KGIntancesAPIMockClient
+        QueryClient omkg.test.helper.mock.KGQueriesMockClient
+    end
+
+    properties (TestParameter)
+        NewInstanceSaveMode = {"match", "create"}
+        DryRun = {false, true}
+    end
+
+    methods (TestClassSetup)
+        function setupEnvironment(testCase)
+            testCase.applyFixture(omkg.test.fixtures.KgOpenMindsVersionFixture());
+        end
+    end
+
+    methods (TestMethodSetup)
+        function isolate(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            testCase.applyFixture(omkg.test.fixtures.PreferencesFixture());
+            tempFolder = testCase.applyFixture(TemporaryFolderFixture);
+            omkg.internal.ControlledInstanceCache.instance( ...
+                'Reset', true, 'File', fullfile(tempFolder.Folder, "cache.json"));
+            testCase.addTeardown(@() omkg.internal.ControlledInstanceCache.instance('Reset', true));
+            omkg.internal.ReadValueRecord.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.ReadValueRecord.instance(Reset=true));
+            omkg.internal.DroppedValueLog.instance(Reset=true);
+            testCase.addTeardown(@() omkg.internal.DroppedValueLog.instance(Reset=true));
+
+            testCase.MockClient = omkg.test.helper.mock.KGIntancesAPIMockClient();
+            testCase.QueryClient = omkg.test.helper.mock.KGQueriesMockClient();
+        end
+    end
+
+    methods (Test) % An object embedded in a link property
+        function testUneditedInstanceIsNotSent(testCase, NewInstanceSaveMode, DryRun)
+            webResource = testCase.pullWebResource();
+            testCase.assertEqual(webResource.format.name, "text/markdown")
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+
+            [~, log] = testCase.save(webResource, ...
+                NewInstanceSaveMode=NewInstanceSaveMode, DryRun=DryRun);
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEmpty(testCase.QueryClient.Queries, ...
+                'An embedded object must not be matched on its own')
+            testCase.verifyEqual(log.Action, "unchanged")
+            testCase.verifyEqual(log.Type, "WebResource")
+        end
+
+        function testEditOfAnotherPropertyLeavesTheObjectOut(testCase)
+            webResource = testCase.pullWebResource();
+            webResource.contentDescription = "A readme";
+
+            testCase.save(webResource);
+
+            payload = testCase.lastPayload('updateInstance');
+            testCase.verifyTrue(isfield(payload, testCase.PropertyPrefix + "contentDescription"))
+            testCase.verifyFalse(isfield(payload, testCase.PropertyPrefix + "format"))
+        end
+
+        function testEditedObjectIsSentEmbedded(testCase)
+            webResource = testCase.pullWebResource();
+            webResource.format.name = "text/plain";
+
+            testCase.save(webResource);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 1)
+            payload = testCase.lastPayload('updateInstance');
+            testCase.verifyEmbeddedContentType(payload, "text/plain")
+        end
+
+        function testDryRunPayloadIsThePayloadSent(testCase)
+            webResource = testCase.pullWebResource();
+            webResource.format.name = "text/plain";
+
+            [~, dryRunLog] = testCase.save(webResource, DryRun=true);
+            [~, log] = testCase.save(webResource);
+
+            testCase.verifyEqual(dryRunLog, log)
+            testCase.verifyEqual(log.Payload, ...
+                string(testCase.MockClient.getLastCallFor('updateInstance').args{2}))
+        end
+
+        function testReplaceKeepsTheObjectEmbedded(testCase)
+            webResource = testCase.pullWebResource();
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+
+            testCase.save(webResource, SaveMode="Replace");
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('replaceInstance'), 1)
+            testCase.verifyEmbeddedContentType(testCase.lastPayload('replaceInstance'), "text/markdown")
+        end
+
+        function testObjectIsNotSavedOnItsOwn(testCase)
+            % A collection hands the store the linked instances of its
+            % nodes as nodes of their own.
+            webResource = testCase.pullWebResource();
+
+            [~, log] = testCase.save({webResource.format, webResource});
+
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(log.Type, "WebResource")
+        end
+
+        function testAssignedInstanceIsLinked(testCase)
+            webResource = testCase.pullWebResource();
+            webResource.format = openminds.core.data.ContentType('name', "text/x-new");
+
+            testCase.save(webResource, NewInstanceSaveMode="create");
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1)
+            format = testCase.lastPayload('updateInstance').(testCase.PropertyPrefix + "format");
+            testCase.verifyEqual(string(format.x_id), string(webResource.format.id))
+        end
+
+        function testObjectNextToALinkInAMixedTypeList(testCase)
+            % The first author is embedded, the second is a link
+            datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
+
+            [~, log] = testCase.save(datasetVersion);
+            testCase.verifyEqual(log.Action, "unchanged")
+            testCase.verifyNothingWritten()
+
+            person = datasetVersion.author(1);
+            person.givenName = "Janet";
+            testCase.save(datasetVersion);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 0)
+            authors = testCase.lastPayload('updateInstance').(testCase.PropertyPrefix + "author");
+            testCase.assertClass(authors, 'cell')
+            testCase.verifyFalse(isfield(authors{1}, 'x_id'))
+            testCase.verifyEqual(string(authors{1}.(testCase.PropertyPrefix + "givenName")), "Janet")
+            testCase.verifyEqual(string(authors{2}.x_id), testCase.OrganizationIri)
+        end
+    end
+
+    methods (Test) % Library instances
+        function testMatchedLibraryInstanceIsNotWritten(testCase)
+            contentType = openminds.core.data.ContentType('name', "text/markdown");
+            testCase.returnLibraryContentTypeOnMatch()
+
+            [~, log] = testCase.save(contentType);
+
+            testCase.verifyEqual(height(log), 0)
+            testCase.verifyNothingWritten()
+            testCase.verifyEqual(string(contentType.id), testCase.ContentTypeOpenMindsIri)
+        end
+
+        function testLinkToAMatchedLibraryInstance(testCase)
+            webResource = testCase.createWebResourceWithNewContentType();
+            testCase.returnLibraryContentTypeOnMatch()
+
+            testCase.save(webResource);
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 0)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1)
+            payload = testCase.lastPayload('createNewInstanceWithId');
+            format = payload.(testCase.PropertyPrefix + "format");
+            testCase.verifyEqual(string(format.x_id), testCase.ContentTypeOpenMindsIri)
+        end
+
+        function testReplaceIsAllowedOnAMatchedLibraryInstance(testCase)
+            webResource = testCase.createWebResourceWithNewContentType();
+            webResource.id = testCase.WebResourceIri;
+            testCase.returnLibraryContentTypeOnMatch()
+
+            testCase.save(webResource, SaveMode="Replace");
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('replaceInstance'), 1)
+            uuid = string(testCase.MockClient.getLastCallFor('replaceInstance').args{1});
+            testCase.verifyEqual(uuid, omkg.internal.util.getIdentifierUUID(testCase.WebResourceIri))
+        end
+
+        function testMatchThatIsNoLibraryInstanceIsUpdated(testCase)
+            % A content type of its own in the KG, without an openMINDS IRI
+            contentType = openminds.core.data.ContentType('name', "text/x-own");
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+            node = testCase.createContentTypeKgNode();
+            node.http___schema_org_identifier = {char(testCase.ContentTypeIri)};
+            testCase.MockClient.setInstanceResponse(node);
+
+            id = testCase.save(contentType);
+
+            testCase.verifyEqual(id, testCase.ContentTypeIri)
+            testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 1)
+        end
+
+        function testLibraryInstanceThatIsNoControlledTermIsNotWritten(testCase, NewInstanceSaveMode)
+            license = openminds.instanceFromIRI(testCase.LicenseOpenMindsIri);
+            datasetVersion = openminds.core.products.DatasetVersion( ...
+                'shortName', "test", 'license', license);
+            datasetVersion.id = testCase.DatasetVersionIri;
+
+            [~, log] = testCase.save(datasetVersion, NewInstanceSaveMode=NewInstanceSaveMode);
+
+            testCase.verifyEmpty(testCase.QueryClient.Queries)
+            testCase.verifyEqual(log.Type, "DatasetVersion")
+            payload = testCase.lastPayload('updateInstance');
+            link = payload.(testCase.PropertyPrefix + "license");
+            testCase.verifyEqual(string(link.x_id), testCase.LicenseOpenMindsIri)
+        end
+    end
+
+    methods (Access = private)
+        function [ids, log] = save(testCase, instances, options)
+            arguments
+                testCase
+                instances
+                options.SaveMode = "Update"
+                options.NewInstanceSaveMode = "match"
+                options.DryRun = false
+            end
+            nvPairs = namedargs2cell(options);
+            [ids, log] = kgsave(instances, nvPairs{:}, Client=testCase.MockClient, ...
+                QueryClient=testCase.QueryClient, Verbose=false);
+        end
+
+        function webResource = pullWebResource(testCase)
+            node = struct();
+            node.x_id = testCase.WebResourceIri;
+            node.x_type = {'https://openminds.om-i.org/types/WebResource'};
+            node.(testCase.PropertyPrefix + "IRI") = 'https://example.org/readme.md';
+            format = struct();
+            format.x_type = {'https://openminds.om-i.org/types/ContentType'};
+            format.(testCase.PropertyPrefix + "name") = 'text/markdown';
+            node.(testCase.PropertyPrefix + "format") = format;
+            testCase.MockClient.setInstanceResponse(node);
+            webResource = kgpull(testCase.WebResourceIri, Client=testCase.MockClient);
+        end
+
+        function datasetVersion = pullDatasetVersionWithEmbeddedAuthor(testCase)
+            person = struct();
+            person.x_type = {'https://openminds.om-i.org/types/Person'};
+            person.(testCase.PropertyPrefix + "givenName") = 'Jane';
+            node = struct();
+            node.x_id = testCase.DatasetVersionIri;
+            node.x_type = {'https://openminds.om-i.org/types/DatasetVersion'};
+            node.(testCase.PropertyPrefix + "shortName") = 'Test dataset';
+            node.(testCase.PropertyPrefix + "author") = ...
+                {person; struct('x_id', testCase.OrganizationIri)};
+            testCase.MockClient.setInstanceResponse(node);
+            datasetVersion = kgpull(testCase.DatasetVersionIri, Client=testCase.MockClient);
+        end
+
+        function webResource = createWebResourceWithNewContentType(~)
+            webResource = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/readme.md", ...
+                'format', openminds.core.data.ContentType('name', "text/markdown"));
+        end
+
+        function returnLibraryContentTypeOnMatch(testCase)
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+            testCase.MockClient.setInstanceResponse(testCase.createContentTypeKgNode());
+        end
+
+        function node = createContentTypeKgNode(testCase)
+            node = struct();
+            node.x_id = testCase.ContentTypeIri;
+            node.x_type = {'https://openminds.om-i.org/types/ContentType'};
+            node.http___schema_org_identifier = ...
+                {char(testCase.ContentTypeIri); char(testCase.ContentTypeOpenMindsIri)};
+            node.(testCase.PropertyPrefix + "name") = 'text/markdown';
+        end
+
+        function payload = lastPayload(testCase, methodName)
+            call = testCase.MockClient.getLastCallFor(methodName);
+            testCase.assertNotEmpty(call, sprintf('Expected a call to %s', methodName))
+            payload = jsondecode(call.args{2});
+        end
+
+        function verifyNothingWritten(testCase)
+            for methodName = ["createNewInstanceWithId", "updateInstance", "replaceInstance"]
+                testCase.verifyEqual(testCase.MockClient.getCallCount(methodName), 0, ...
+                    sprintf('Expected no call to %s', methodName))
+            end
+        end
+
+        function verifyEmbeddedContentType(testCase, payload, name)
+            format = payload.(testCase.PropertyPrefix + "format");
+            testCase.verifyFalse(isfield(format, 'x_id'), 'Expected an embedded object, not a link')
+            testCase.verifyEqual(string(format.x_type), "https://openminds.om-i.org/types/ContentType")
+            testCase.verifyEqual(string(format.(testCase.PropertyPrefix + "name")), name)
+        end
+    end
+end
