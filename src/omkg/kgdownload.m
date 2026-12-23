@@ -108,12 +108,14 @@ function actions = kgdownload(target, folder, options)
 
     omkg.internal.checkEnvironment()
 
-    pullOptions = {"NumLinksToResolve", 1, "Server", options.Server, "Client", options.Client};
+    % Links are left unresolved: only the repository of the version is
+    % read, by its own pull.
+    pullOptions = {"NumLinksToResolve", 0, "Server", options.Server, "Client", options.Client};
     uuid = omkg.internal.util.getTargetUUIDs(target);
     instance = kgpull(uuid, pullOptions{:});
 
     if isa(instance, "openminds.core.Dataset")
-        versionId = selectOnlyVersion(instance);
+        versionId = selectOnlyVersion(instance, pullOptions);
         instance = kgpull(versionId, pullOptions{:});
     end
     if ~isa(instance, "openminds.core.DatasetVersion")
@@ -122,11 +124,13 @@ function actions = kgdownload(target, folder, options)
             uuid, class(instance))
     end
 
-    repository = instance.repository;
-    if isempty(repository)
+    if isempty(instance.repository)
         error("OMKG:kgdownload:NoRepository", ...
             "The dataset version ""%s"" has no file repository.", instance.id)
-    elseif isempty(repository.IRI) || repository.IRI == ""
+    end
+    repository = kgpull(string(instance.repository.id), pullOptions{:});
+    if ~isa(repository, "openminds.core.FileRepository") || isempty(repository.IRI) ...
+            || repository.IRI == ""
         error("OMKG:kgdownload:NoRepository", ...
             "The file repository ""%s"" of the dataset version ""%s"" could not be read from the KG.", ...
             repository.id, instance.id)
@@ -145,8 +149,11 @@ function actions = kgdownload(target, folder, options)
     end
 end
 
-function versionId = selectOnlyVersion(dataset)
+function versionId = selectOnlyVersion(dataset, pullOptions)
 % selectOnlyVersion - KG IRI of the one version of a dataset, or an error that lists its versions
+%
+%   The versions are pulled, for their version identifiers, only when
+%   there are several to list.
     versions = dataset.hasVersion;
     if isempty(versions)
         error("OMKG:kgdownload:NoVersion", "The dataset ""%s"" has no version.", dataset.id)
@@ -154,6 +161,8 @@ function versionId = selectOnlyVersion(dataset)
         versionId = string(versions.id);
         return
     end
+
+    versions = kgpull(string({versions.id}), pullOptions{:});
 
     lines = strings(1, numel(versions));
     for i = 1:numel(versions)
