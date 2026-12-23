@@ -87,12 +87,13 @@ classdef KgqueryTest < matlab.unittest.TestCase
             testCase.verifyEqual(sent.size, uint64(5))
         end
 
-        function testSpacesAreNotSentByDefault(testCase)
+        function testDefaultsSendNoSpacesAndSize100(testCase)
+            % The KG returns every result of a request without size
             kgquery(testCase.QueryId, Client=testCase.Client);
 
             sent = struct(testCase.Client.QueryByIdOptions{1}{:});
             testCase.verifyFalse(isfield(sent, 'restrictToSpaces'))
-            testCase.verifyFalse(isfield(sent, 'size'))
+            testCase.verifyEqual(sent.size, uint64(100))
         end
 
         function testAsOpenMINDSFalseReturnsTheData(testCase)

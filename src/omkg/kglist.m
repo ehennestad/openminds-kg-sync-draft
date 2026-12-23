@@ -50,7 +50,9 @@ function [instances, nextPage] = kglist(type, options)
 %
 %   From - Offset of the first instance to list. Default: 0
 %
-%   Size - Most instances to list. Default: the KG's page size.
+%   Size - Most instances to list. Default: 100. A size is always sent,
+%       because the KG returns every result and ignores the offset of a
+%       request without one.
 %
 %   Server - KG server. Default: the "DefaultServer" preference.
 %
@@ -92,7 +94,7 @@ function [instances, nextPage] = kglist(type, options)
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
         options.Filter (1,1) struct {omkg.internal.validator.mustNameProperties(options.Filter, type)}
         options.From (1,1) uint64 = 0
-        options.Size (1,1) uint64
+        options.Size (1,1) uint64 {mustBePositive} = 100
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
         options.QueryClient (1,1) ebrains.kg.api.QueriesClient = ebrains.kg.api.QueriesClient()
@@ -133,10 +135,7 @@ function [kgNodes, numListed] = listNodes(type, space, options)
 %   InstancesClient.listInstances sends no space when space is "", and
 %   the KG then lists every space the user may read.
     request = {"stage", options.Stage, "space", space, "from", options.From, ...
-        "Server", options.Server};
-    if isfield(options, "Size")
-        request = [request, {"size", options.Size}];
-    end
+        "size", options.Size, "Server", options.Server};
 
     kgNodes = options.Client.listInstances(type, request{:});
     if ~iscell(kgNodes)
@@ -156,13 +155,11 @@ function [kgNodes, numListed] = listMatchingNodes(type, space, options)
 
     query = omkg.internal.kg.buildFilterQuery(type, options.Filter);
 
-    request = {"stage", options.Stage, "from", options.From, "Server", options.Server};
+    request = {"stage", options.Stage, "from", options.From, "size", options.Size, ...
+        "Server", options.Server};
     % A query without restrictToSpaces runs over every space the user may read.
     if space ~= ""
         request = [request, {"restrictToSpaces", space}];
-    end
-    if isfield(options, "Size")
-        request = [request, {"size", options.Size}];
     end
     matches = options.QueryClient.runDynamicQuery(query, request{:});
 
