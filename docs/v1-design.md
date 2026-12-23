@@ -192,7 +192,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.releaseStatus` (the status as text, not a logical) | partial: unrelease waits for `InstancesClient.unreleaseInstance` in EBRAINS-MATLAB (#12, D6) |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | partial: no listing or configuration of spaces (#19, #12) |
-| Retries | `retry_on_connection_error` with backoff | none | missing (#10) |
+| Retries | `retry_on_connection_error` with backoff | the EBRAINS-MATLAB clients: a read is sent again after a 429, 502, 503 or 504 response or a timeout, a PUT or DELETE after a 429 or 503, up to `MaxRetries` times (default 3) with a delay of `RetryDelay` seconds (default 1) that doubles each time | done in EBRAINS-MATLAB; a POST, such as creating an instance, is not sent again |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
 
