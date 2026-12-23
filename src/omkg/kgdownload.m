@@ -128,12 +128,12 @@ function actions = kgdownload(target, folder, options)
         error("OMKG:kgdownload:NoRepository", ...
             "The dataset version ""%s"" has no file repository.", instance.id)
     end
-    repository = kgpull(string(instance.repository.id), pullOptions{:});
+    repository = pullRepository(string(instance.repository.id), pullOptions);
     if ~isa(repository, "openminds.core.FileRepository") || isempty(repository.IRI) ...
             || repository.IRI == ""
         error("OMKG:kgdownload:NoRepository", ...
             "The file repository ""%s"" of the dataset version ""%s"" could not be read from the KG.", ...
-            repository.id, instance.id)
+            instance.repository.id, instance.id)
     end
     [bucketName, prefix] = omkg.internal.util.parseRepositoryIRI(repository.IRI);
 
@@ -146,6 +146,18 @@ function actions = kgdownload(target, folder, options)
         if nargout == 0
             clear actions
         end
+    end
+end
+
+function repository = pullRepository(repositoryId, pullOptions)
+% pullRepository - The file repository, or [] when the KG returns it in no stage
+    try
+        repository = kgpull(repositoryId, pullOptions{:});
+    catch ME
+        if ME.identifier ~= "OMKG:kgpull:NothingRead"
+            rethrow(ME)
+        end
+        repository = [];
     end
 end
 
