@@ -127,10 +127,11 @@ classdef KgsavequeryTest < matlab.unittest.TestCase
             testCase.verifyFalse(contains(restored.Payload, '"message"'))
         end
 
-        function testFailedRestoreIsReported(testCase)
+        function testFailedRestoreWritesTheOldQueryToAFile(testCase)
             testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
             testCase.Client.setSaveQueryError( ...
-                MException("EBRAINS:KG_API:saveQuery:BadGateway", "Bad gateway"), 2);
+                MException("EBRAINS:KG_API:saveQuery:Forbidden", "Forbidden"), 2);
+            existingFiles = string({dir(fullfile(tempdir, "kgsavequery-*.json")).name});
 
             try
                 testCase.save(Identifier=testCase.StoredUUID);
@@ -139,6 +140,37 @@ classdef KgsavequeryTest < matlab.unittest.TestCase
                 testCase.verifyEqual(ME.identifier, 'OMKG:kgsavequery:ReplaceFailed')
                 testCase.verifySubstring(ME.message, 'Storing the old query again failed too')
             end
+
+            newFiles = setdiff(string({dir(fullfile(tempdir, "kgsavequery-*.json")).name}), existingFiles);
+            testCase.assertNumElements(newFiles, 1)
+            filePath = fullfile(tempdir, newFiles);
+            testCase.addTeardown(@delete, filePath)
+            testCase.verifySubstring(ME.message, char(filePath))
+            testCase.verifySubstring(fileread(filePath), ...
+                '"https://core.kg.ebrains.eu/vocab/query/meta":{"https://core.kg.ebrains.eu/vocab/query/name":"stored"}')
+        end
+
+        function testUncertainSaveWithAQueryStoredIsNotRestored(testCase)
+            % After a 502 the KG may have stored the new query
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
+            testCase.Client.setSaveQueryError( ...
+                MException("EBRAINS:KG_API:saveQuery:BadGateway", "Bad gateway"), 1, ...
+                StoredAnyway=true);
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID), ...
+                "OMKG:kgsavequery:ReplaceUncertain")
+            testCase.verifyEmpty(testCase.Client.SavedQueries, ...
+                "The old query should not be stored over what the KG holds")
+        end
+
+        function testTimeoutWithoutAQueryStoredRestoresTheOldQuery(testCase)
+            testCase.Client.addStoredQuery(testCase.StoredUUID, "collab-lab")
+            testCase.Client.setSaveQueryError( ...
+                MException("MATLAB:webservices:Timeout", "Timed out"), 1);
+
+            testCase.verifyError(@() testCase.save(Identifier=testCase.StoredUUID), ...
+                "OMKG:kgsavequery:ReplaceFailed")
+            testCase.verifyNumElements(testCase.Client.SavedQueries, 1)
         end
 
         function testTextThatIsNotJsonIsRefusedBeforeAnyRequest(testCase)

@@ -22,7 +22,9 @@ function identifier = kgsavequery(query, options)
 %   dataset, is refused, because the KG would add the query to that
 %   instance; so is a record with the query type that is also of another
 %   type or holds openMINDS properties. When storing query fails after the
-%   delete, the old query is stored again.
+%   delete, the old query is stored again, unless the failure leaves it
+%   open whether query was stored (a timeout, 502 or 504) and a query is
+%   found under Identifier.
 %
 %   query is checked to be the JSON text of an object before any request
 %   is sent.
@@ -66,8 +68,13 @@ function identifier = kgsavequery(query, options)
 %
 %   OMKG:kgsavequery:ReplaceFailed - The query under Identifier was
 %       deleted, but the KG refused to store query. The old query is
-%       stored again; the message says whether that worked, and the cause
-%       holds the KG's error.
+%       stored again; the message says whether that worked, and names the
+%       file in tempdir that holds the old query when it did not. The
+%       cause holds the KG's error.
+%
+%   OMKG:kgsavequery:ReplaceUncertain - The KG did not confirm that query
+%       was stored (a timeout, 502 or 504), but a query is stored under
+%       Identifier, most likely query. The old query is not stored again.
 %
 %   EBRAINS:KG_API:<operation>:<status> - The KG refused a request, for
 %       example saveQuery:BadRequest for an invalid query specification
@@ -197,7 +204,10 @@ function replaceStoredQuery(uuid, query, stored, options)
 % replaceStoredQuery - Delete the query stored under uuid and store query there
 %
 %   When storing query fails after the delete, the old query is stored
-%   again under uuid, and the error says whether that worked.
+%   again under uuid, and the error says whether that worked; when that
+%   fails too, the old query is written to a file in tempdir. A timeout,
+%   502 or 504 does not tell whether the KG stored query, so the UUID is
+%   read back first: a query found there is left as it is.
     if options.Space ~= "" && options.Space ~= stored.Space
         error("OMKG:kgsavequery:SpaceMismatch", ...
             "The query %s is stored in the space ""%s"", not ""%s"". Leave out " + ...
@@ -208,19 +218,55 @@ function replaceStoredQuery(uuid, query, stored, options)
     try
         options.Client.saveQuery(uuid, query, "space", stored.Space, Server=options.Server);
     catch cause
+        if isUncertainOutcome(cause) && isQueryStored(uuid, options)
+            ME = MException("OMKG:kgsavequery:ReplaceUncertain", ...
+                "The KG did not confirm that the new query was stored under %s, but " + ...
+                "a query is stored there, most likely the new one: the old one was " + ...
+                "deleted. Check it with kgquery or store it again with kgsavequery.", uuid);
+            throw(ME.addCause(cause))
+        end
+
         try
             options.Client.saveQuery(uuid, stored.Payload, "space", stored.Space, ...
                 Server=options.Server);
             restoreText = "The old query was stored again under the same UUID.";
         catch restoreCause
-            restoreText = sprintf("Storing the old query again failed too (%s).", ...
-                restoreCause.message);
+            restoreText = sprintf("Storing the old query again failed too (%s). " + ...
+                "The old query is saved in the file %s.", restoreCause.message, ...
+                writeQueryFile(uuid, stored.Payload));
         end
         ME = MException("OMKG:kgsavequery:ReplaceFailed", ...
             "Storing the new query under %s failed after the old query was deleted. %s", ...
             uuid, restoreText);
         throw(ME.addCause(cause))
     end
+end
+
+function tf = isUncertainOutcome(exception)
+% isUncertainOutcome - Whether a failed request may have been carried out
+%
+%   EBRAINS-MATLAB raises a timeout with the MATLAB identifier and a 502
+%   or 504 response as <prefix>:<operation>:BadGateway or GatewayTimeout.
+    tf = exception.identifier == "MATLAB:webservices:Timeout" ...
+        || endsWith(exception.identifier, [":BadGateway", ":GatewayTimeout"]);
+end
+
+function tf = isQueryStored(uuid, options)
+% isQueryStored - Whether the KG holds a query under uuid; false when it cannot tell
+    try
+        options.Client.getQuery(uuid, Server=options.Server, RawOutput=true);
+        tf = true;
+    catch
+        tf = false;
+    end
+end
+
+function filePath = writeQueryFile(uuid, payload)
+% writeQueryFile - Write a query to a new file in tempdir and return its path
+    fileName = sprintf("kgsavequery-%s-%s.json", uuid, ...
+        string(datetime("now", Format="yyyyMMdd'T'HHmmss")));
+    filePath = string(fullfile(tempdir, fileName));
+    writelines(payload, filePath)
 end
 
 function text = extractDataObject(body)
