@@ -245,6 +245,31 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "familyName")), "Doe")
         end
 
+        function testEditOfTheCopyIsKept(testCase)
+            % After the first save, the property holds the copy, and an
+            % edit made there must not be replaced by the object's value
+            datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
+            authors = omkg.internal.listChildren(datasetVersion, "author");
+            person = authors{1};
+            person.familyName = "Doe";
+            first = openminds.core.products.DatasetVersion('shortName', "first", 'author', person);
+            testCase.save(first, NewInstanceSaveMode="create");
+            linked = omkg.internal.listChildren(first, "author");
+            copy = linked{1};
+
+            copy.familyName = "Smith";
+            person.givenName = "Janet";
+            second = openminds.core.products.DatasetVersion('shortName', "second", 'author', person);
+            [~, log] = testCase.save(second, NewInstanceSaveMode="create");
+
+            testCase.verifyEqual(copy.familyName, "Smith")
+            testCase.verifyEqual(copy.givenName, "Janet")
+            testCase.verifyEqual(log.Action(1), "update")
+            payload = testCase.lastPayload('updateInstance');
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "familyName")), "Smith")
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "givenName")), "Janet")
+        end
+
         function testDryRunLeavesTheCopyAsItWas(testCase)
             datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
             authors = omkg.internal.listChildren(datasetVersion, "author");
