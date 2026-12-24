@@ -226,6 +226,45 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(string(link.x_id), firstLog.Identifier(1))
         end
 
+        function testEditAfterTheFirstSaveUpdatesTheCopy(testCase)
+            datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
+            authors = omkg.internal.listChildren(datasetVersion, "author");
+            person = authors{1};
+            first = openminds.core.products.DatasetVersion('shortName', "first", 'author', person);
+            [~, firstLog] = testCase.save(first, NewInstanceSaveMode="create");
+
+            person.familyName = "Doe";
+            second = openminds.core.products.DatasetVersion('shortName', "second", 'author', person);
+            [~, log] = testCase.save(second, NewInstanceSaveMode="create");
+
+            testCase.verifyEqual(log.Action, ["update"; "create"])
+            testCase.verifyEqual(log.Identifier(1), firstLog.Identifier(1))
+            payload = testCase.lastPayload('updateInstance');
+            testCase.verifyEqual(setdiff(string(fieldnames(payload)), "x_type"), ...
+                testCase.PropertyPrefix + "familyName", 'Only the edited property should be sent')
+            testCase.verifyEqual(string(payload.(testCase.PropertyPrefix + "familyName")), "Doe")
+        end
+
+        function testDryRunLeavesTheCopyAsItWas(testCase)
+            datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
+            authors = omkg.internal.listChildren(datasetVersion, "author");
+            person = authors{1};
+            first = openminds.core.products.DatasetVersion('shortName', "first", 'author', person);
+            testCase.save(first, NewInstanceSaveMode="create");
+            linked = omkg.internal.listChildren(first, "author");
+            copy = linked{1};
+            testCase.assumeFalse(copy == person, 'The first save should link a copy')
+
+            person.familyName = "Doe";
+            second = openminds.core.products.DatasetVersion('shortName', "second", 'author', person);
+            [~, log] = testCase.save(second, NewInstanceSaveMode="create", DryRun=true);
+
+            testCase.verifyEqual(log.Action, ["update"; "create"])
+            testCase.verifyEmpty(copy.familyName)
+            linked = omkg.internal.listChildren(second, "author");
+            testCase.verifyTrue(linked{1} == person)
+        end
+
         function testObjectSavedThroughItsCopyDoesNotWarn(testCase)
             webResource = testCase.pullWebResource();
             other = openminds.core.miscellaneous.WebResource( ...
