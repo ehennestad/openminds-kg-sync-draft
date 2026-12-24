@@ -20,6 +20,8 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   links to. log then has a row with the action "library", and
 %   the warning OMKG:kgsave:LibraryMatchDropsValues names the local values
 %   that the library instance does not hold and that are therefore not saved.
+%   A match that kgsave cannot check, or that is a library instance it
+%   cannot link to, stops the save with an error (see Errors).
 %
 %   An object that the KG embeds in a property openMINDS defines as a link
 %   is written as it was read: inside the instance that holds it, and not
@@ -28,7 +30,8 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   OMKG:kgsave:EmbeddedObjectNotSaved. To store a link instead, assign a
 %   new instance to the property. When the object is assigned to another
 %   instance or property, that property gets a copy of it, which is saved
-%   and linked like any new instance. This holds for objects read in this
+%   and linked like any new instance. Later saves in the session use the
+%   same copy. This holds for objects read in this
 %   MATLAB session; in an instance loaded from a MAT file, the object is
 %   saved as a new instance and linked.
 %
@@ -135,6 +138,15 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   OMKG:KGMetadataStore:ReplaceWouldDeleteValues and
 %   OMKG:KGMetadataStore:ReplaceOnMatchedInstance (see SaveMode) are
 %   raised as they are, before any instance is saved.
+%   Underlying errors of a match with NewInstanceSaveMode "match":
+%   OMKG:kgsave:LibraryCheckFailed - the matched KG instance has a type
+%       with library instances, and it could not be read to check whether
+%       it is one; it is not written.
+%   OMKG:kgsave:UnsupportedLibraryInstance - the matched KG instance is an
+%       openMINDS library instance whose IRI cannot be linked, such as one
+%       with a slash in the instance name; it is not written.
+%   With SaveMode Replace these are raised as they are, before any
+%   instance is saved.
 %
 % Examples:
 %   % Save a single instance

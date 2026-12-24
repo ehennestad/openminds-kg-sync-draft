@@ -128,6 +128,18 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % The properties detachEmbeddedObjects changed in a dry run, and
         % the values they had. See undoLocalChanges.
         ChangedProperties = struct('Instance', {}, 'PropertyName', {}, 'Value', {})
+
+        % Identifier of an embedded object -> the copy detachEmbeddedObjects
+        % put in its place in another property, in this save. See
+        % warnAboutUnsavedObjects.
+        CopiesMade
+
+        % Blank node identifier of an instance a dry run created -> the KG
+        % IRI a real save would give it. A real save gives the instance
+        % that IRI, and the existence queries of the instances that link to
+        % it use it; a dry run leaves the identifier, so findLinkIdentifier
+        % looks it up here.
+        DryRunIdentifiers
         SpaceConfiguration omkg.internal.util.SpaceConfiguration
         Verbose (1,1) logical = true
         DryRun (1,1) logical = false
@@ -152,6 +164,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             obj.set(propValues)
             obj.IdentifyingProperties = readIdentifyingProperties();
             obj.CreatedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
+            obj.CopiesMade = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.DryRunIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.MatchedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.SavedIdentifiers = containers.Map('KeyType', 'char', 'ValueType', 'logical');
             obj.Log = omkg.internal.KGInstanceWriter.emptyLog();
@@ -258,6 +272,9 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     if queryJson ~= ""
                         obj.CreatedIdentifiers(char(queryJson)) = char(writtenID);
                     end
+                    if obj.DryRun
+                        obj.DryRunIdentifiers(char(instanceID)) = char(writtenID);
+                    end
                 end
 
                 % A dry run leaves the instance's identifier as it is, so
@@ -287,23 +304,40 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         %   of its own, which is saved and linked like any new instance.
         %   The copy keeps the original as it is: saving gives an instance
         %   a KG identifier, and the original has none.
+        %
+        %   omkg.internal.EmbeddedObjectRecord keeps the copy for the
+        %   session, so that each later save puts the same copy in, and the
+        %   KG gets one instance however many saves it takes. A dry run
+        %   keeps its copies to itself.
+        %
+        %   Instances are visited by object, not by identifier: two objects
+        %   with the same KG identifier, such as one instance pulled twice,
+        %   can hold different values.
             arguments
                 obj (1,1) omkg.internal.KGInstanceWriter
                 instances (1,:) cell
             end
 
             record = omkg.internal.EmbeddedObjectRecord.instance();
-            copies = containers.Map('KeyType', 'char', 'ValueType', 'any');
-            visited = containers.Map('KeyType', 'char', 'ValueType', 'logical');
+            % Identifier -> the objects with that identifier visited so far
+            visited = containers.Map('KeyType', 'char', 'ValueType', 'any');
             pending = instances;
             while ~isempty(pending)
                 instance = pending{end};
                 pending(end) = [];
-                identifier = char(string(instance.id));
-                if instance.isReference() || isKey(visited, identifier) || isLibraryInstance(instance)
+                if instance.isReference() || isLibraryInstance(instance)
                     continue
                 end
-                visited(identifier) = true;
+                identifier = char(string(instance.id));
+                if isKey(visited, identifier)
+                    sameIdentifier = visited(identifier);
+                    if any(cellfun(@(other) other == instance, sameIdentifier))
+                        continue
+                    end
+                    visited(identifier) = [sameIdentifier, {instance}];
+                else
+                    visited(identifier) = {instance};
+                end
 
                 for propertyName = reshape(string(fieldnames(instance.LINKED_PROPERTIES)), 1, [])
                     children = omkg.internal.listChildren(instance, propertyName);
@@ -311,11 +345,7 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                         && ~record.isEmbeddedIn(instance, propertyName, child), children);
                     if any(isMoved)
                         for i = find(isMoved)
-                            childIdentifier = char(string(children{i}.id));
-                            if ~isKey(copies, childIdentifier)
-                                copies(childIdentifier) = copyInstance(children{i});
-                            end
-                            children{i} = copies(childIdentifier);
+                            children{i} = obj.copyOf(children{i});
                         end
                         if obj.DryRun
                             obj.ChangedProperties(end+1) = struct('Instance', instance, ...
@@ -327,6 +357,27 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 end
                 pending = [pending, instance.getEmbeddedInstances()]; %#ok<AGROW>
             end
+        end
+
+        function copy = copyOf(obj, object)
+        % copyOf - The copy of an embedded object that stands in for it in another property
+        %
+        %   The copy made by an earlier save of the session, if there is
+        %   one; otherwise a new copy, which a real save records in
+        %   omkg.internal.EmbeddedObjectRecord.
+            identifier = char(string(object.id));
+            record = omkg.internal.EmbeddedObjectRecord.instance();
+            if isKey(obj.CopiesMade, identifier)
+                copy = obj.CopiesMade(identifier);
+            elseif record.hasCopy(object)
+                copy = record.getCopy(object);
+            else
+                copy = copyInstance(object);
+                if ~obj.DryRun
+                    record.recordCopy(object, copy)
+                end
+            end
+            obj.CopiesMade(identifier) = copy;
         end
 
         function undoLocalChanges(obj)
@@ -351,14 +402,16 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         %   embeds in a link property (omkg.internal.EmbeddedObjectRecord)
         %   is only written with the instance that holds it. The warning
         %   OMKG:kgsave:EmbeddedObjectNotSaved lists each such object in
-        %   instances that no saved instance holds.
+        %   instances that no saved instance holds, and whose copy in
+        %   another property (see detachEmbeddedObjects) was not saved
+        %   either.
             arguments
                 obj (1,1) omkg.internal.KGInstanceWriter
                 instances (1,:) cell
             end
 
             isUnsaved = cellfun(@(instance) obj.wasReadEmbedded(instance) ...
-                && ~isKey(obj.SavedIdentifiers, char(string(instance.id))), instances);
+                && ~obj.isSavedHereOrAsCopy(instance), instances);
             if ~any(isUnsaved)
                 return
             end
@@ -542,6 +595,10 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                     || obj.wasReadEmbedded(linkedInstance)
                 return
             end
+            if isKey(obj.DryRunIdentifiers, char(identifier))
+                identifier = string(obj.DryRunIdentifiers(char(identifier)));
+                return
+            end
             matchedIRI = obj.findExistingInstance(linkedInstance);
             if matchedIRI ~= ""
                 identifier = matchedIRI;
@@ -567,18 +624,24 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         function openMindsIRI = findLibraryIRI(obj, instance, kgIRI)
         % findLibraryIRI - The openMINDS IRI of a KG instance, or "" if it is not a library instance
         %
-        %   instance is the local instance that matched kgIRI. The KG node
-        %   is read only when its type has library instances and its IRI is
-        %   not in omkg.internal.ControlledInstanceCache yet.
+        %   instance is the local instance that matched kgIRI. Only types
+        %   with library instances are looked up. The KG node is read when
+        %   its IRI is not in omkg.internal.ControlledInstanceCache yet.
+        %
+        %   Errors, so that no library instance is written:
+        %   OMKG:kgsave:LibraryCheckFailed - the KG node cannot be read
+        %   OMKG:kgsave:UnsupportedLibraryInstance - the node carries an
+        %       openMINDS instance IRI that cannot be linked, such as one
+        %       with a slash in the instance name
             openMindsIRI = "";
-            cache = omkg.internal.ControlledInstanceCache.instance();
-            if cache.isKnown(kgIRI)
-                openMindsIRI = cache.lookup(kgIRI);
+            type = openminds.enum.Types.fromClassName(class(instance));
+            if isempty(openminds.internal.listControlledInstances(type))
                 return
             end
 
-            type = openminds.enum.Types.fromClassName(class(instance));
-            if isempty(openminds.internal.listControlledInstances(type))
+            cache = omkg.internal.ControlledInstanceCache.instance();
+            if cache.isKnown(kgIRI)
+                openMindsIRI = cache.lookup(kgIRI);
                 return
             end
 
@@ -586,12 +649,31 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
                 omkg.internal.util.getIdentifierUUID(kgIRI), ["RELEASED", "IN_PROGRESS"], ...
                 {}, obj.DefaultServer);
             if isempty(kgNode)
-                return
+                error("OMKG:kgsave:LibraryCheckFailed", ...
+                    ['%s "%s" matches the KG instance %s, which could not be read to ', ...
+                    'check whether it is an openMINDS library instance. kgsave does ', ...
+                    'not write library instances, so it does not write this one.'], ...
+                    class(instance), string(instance), kgIRI)
             end
             kgNode = omkg.internal.conversion.normalizeJsonLdKeywords(kgNode);
             openMindsIRI = omkg.internal.conversion.getControlledInstanceIRI(kgNode);
             if openMindsIRI ~= ""
                 cache.record(kgIRI, openMindsIRI)
+                return
+            end
+
+            libraryIRIs = strings(1, 0);
+            if isfield(kgNode, 'http___schema_org_identifier')
+                aliases = string(kgNode.http___schema_org_identifier);
+                libraryIRIs = aliases(startsWith(aliases, ...
+                    omkg.internal.constants.OpenMINDSInstanceIRIPrefix));
+            end
+            if ~isempty(libraryIRIs)
+                error("OMKG:kgsave:UnsupportedLibraryInstance", ...
+                    ['%s "%s" matches the KG instance %s, which is the openMINDS ', ...
+                    'library instance %s. kgsave does not write library instances, ', ...
+                    'and cannot link to this one by its openMINDS IRI.'], ...
+                    class(instance), string(instance), kgIRI, libraryIRIs(1))
             end
         end
 
@@ -771,6 +853,16 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
             typeName = extractAfter(string(class(instance)), asManyOfPattern(wildcardPattern + "."));
             obj.Log(end+1, :) = {action, typeName, string(instance), string(kgIRI), ...
                 string(space), isMatched, string(payload)};
+        end
+
+        function tf = isSavedHereOrAsCopy(obj, instance)
+        % isSavedHereOrAsCopy - Whether this save wrote instance, or the copy that stands in for it
+            tf = isKey(obj.SavedIdentifiers, char(string(instance.id)));
+            identifier = char(string(instance.id));
+            if ~tf && isKey(obj.CopiesMade, identifier)
+                copy = obj.CopiesMade(identifier);
+                tf = isKey(obj.SavedIdentifiers, char(string(copy.id)));
+            end
         end
 
         function tf = wasReadEmbedded(~, instance)

@@ -18,10 +18,18 @@ classdef (Sealed) EmbeddedObjectRecord < handle
 %   Reading a KG instance again adds to the record and removes nothing,
 %   because instances from an earlier read can still be in use.
 %
+%   When an embedded object is also assigned to another link property,
+%   kgsave saves a copy of it there (see
+%   omkg.internal.KGInstanceWriter/detachEmbeddedObjects). The record keeps
+%   that copy, so that later saves in the session link to the same copy
+%   instead of creating another.
+%
 %   Usage:
 %       record = omkg.internal.EmbeddedObjectRecord.instance();
 %       record.recordInstances(instances)               % after a read
 %       record.isEmbeddedIn(parent, "format", object)
+%       record.recordCopy(object, copy)                 % kgsave
+%       copy = record.getCopy(object)
 %       omkg.internal.EmbeddedObjectRecord.instance(Reset=true)  % forget all
 %
 %   See also kgsave, omkg.internal.KGInstanceWriter, omkg.internal.ReadValueRecord
@@ -30,11 +38,16 @@ classdef (Sealed) EmbeddedObjectRecord < handle
         % Identifier of an object -> the place it was read from, as
         % "<identifier of the instance that holds it> <property name>"
         PlaceByIdentifier
+
+        % Identifier of an object -> the copy kgsave saves where the object
+        % is assigned to another link property
+        CopyByIdentifier
     end
 
     methods (Access = private)
         function obj = EmbeddedObjectRecord()
             obj.PlaceByIdentifier = containers.Map('KeyType', 'char', 'ValueType', 'char');
+            obj.CopyByIdentifier = containers.Map('KeyType', 'char', 'ValueType', 'any');
         end
     end
 
@@ -108,6 +121,34 @@ classdef (Sealed) EmbeddedObjectRecord < handle
             end
             tf = obj.isRecorded(object) && strcmp( ...
                 obj.PlaceByIdentifier(char(string(object.id))), placeOf(parent, propertyName));
+        end
+
+        function recordCopy(obj, object, copy)
+        % recordCopy - Record the copy that stands in for object in other link properties
+            arguments
+                obj (1,1) omkg.internal.EmbeddedObjectRecord
+                object (1,1) openminds.Node
+                copy (1,1) openminds.Node
+            end
+            obj.CopyByIdentifier(char(string(object.id))) = copy;
+        end
+
+        function tf = hasCopy(obj, object)
+        % hasCopy - Whether a copy of object was recorded
+            arguments
+                obj (1,1) omkg.internal.EmbeddedObjectRecord
+                object (1,1) openminds.Node
+            end
+            tf = isKey(obj.CopyByIdentifier, char(string(object.id)));
+        end
+
+        function copy = getCopy(obj, object)
+        % getCopy - The copy recorded for object (see recordCopy)
+            arguments
+                obj (1,1) omkg.internal.EmbeddedObjectRecord
+                object (1,1) openminds.Node
+            end
+            copy = obj.CopyByIdentifier(char(string(object.id)));
         end
     end
 end

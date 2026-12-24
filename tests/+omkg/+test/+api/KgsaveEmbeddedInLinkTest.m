@@ -18,6 +18,8 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
         AtlasVersionOpenMindsIri = "https://openminds.om-i.org/instances/brainAtlasVersion/AMBA_CCFv3-2015"
         AtlasOpenMindsIri = "https://openminds.om-i.org/instances/brainAtlas/AMBA"
         LicenseOpenMindsIri = "https://openminds.om-i.org/instances/licenses/CC-BY-4.0"
+        OtherWebResourceIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000007"
+        PersonIri = "https://kg.ebrains.eu/api/instances/f1b2c3d4-0000-4000-8000-000000000008"
         PropertyPrefix = "https___openminds_om_i_org_props_"
     end
 
@@ -175,6 +177,66 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(log.Action, "unchanged")
         end
 
+        function testObjectAssignedToOneOfTwoCopiesOfAnInstanceIsLinked(testCase)
+            % Two objects with the same KG identifier: an instance pulled twice
+            webResource = testCase.pullWebResource();
+            testCase.MockClient.setInstanceResponse(testCase.createWebResourceKgNode( ...
+                testCase.OtherWebResourceIri, "https://example.org/other.md"));
+            first = kgpull(testCase.OtherWebResourceIri, Client=testCase.MockClient);
+            second = kgpull(testCase.OtherWebResourceIri, Client=testCase.MockClient);
+            testCase.assumeFalse(first == second, 'Each pull is expected to give a new object')
+            first.format = webResource.format;
+
+            [~, log] = testCase.save({first, second}, NewInstanceSaveMode="create");
+
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), 1)
+            testCase.verifyEqual(log.Type(1), "ContentType")
+            format = testCase.lastPayload('updateInstance').(testCase.PropertyPrefix + "format");
+            testCase.verifyEqual(string(format.x_id), log.Identifier(1))
+        end
+
+        function testObjectOutOfPlaceIsNotSerializedAsALink(testCase)
+            webResource = testCase.pullWebResource();
+            other = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/other.md", 'format', webResource.format);
+
+            testCase.verifyError( ...
+                @() other.serialize("Serializer", omkg.internal.KGSerializer()), ...
+                'OMKG:kgsave:EmbeddedObjectOutOfPlace')
+        end
+
+        function testObjectAssignedInTwoSavesIsCreatedOnce(testCase, DryRun)
+            datasetVersion = testCase.pullDatasetVersionWithEmbeddedAuthor();
+            authors = omkg.internal.listChildren(datasetVersion, "author");
+            person = authors{1};
+            first = openminds.core.products.DatasetVersion('shortName', "first", 'author', person);
+            second = openminds.core.products.DatasetVersion('shortName', "second", 'author', person);
+
+            [~, firstLog] = testCase.save(first, NewInstanceSaveMode="create");
+            [~, secondLog] = testCase.save(second, NewInstanceSaveMode="create", DryRun=DryRun);
+
+            testCase.verifyEqual(firstLog.Action, ["create"; "create"])
+            testCase.verifyEqual(secondLog.Action, ["unchanged"; "create"], ...
+                'The second save should use the person the first save created')
+            testCase.verifyEqual(secondLog.Identifier(1), firstLog.Identifier(1))
+            testCase.verifyEqual(testCase.MockClient.getCallCount('createNewInstanceWithId'), ...
+                2 + double(~DryRun))
+            payload = jsondecode(secondLog.Payload(2));
+            link = payload.(testCase.PropertyPrefix + "author");
+            testCase.verifyEqual(string(link.x_id), firstLog.Identifier(1))
+        end
+
+        function testObjectSavedThroughItsCopyDoesNotWarn(testCase)
+            webResource = testCase.pullWebResource();
+            other = openminds.core.miscellaneous.WebResource( ...
+                'IRI', "https://example.org/other.md", 'format', webResource.format);
+
+            [~, log] = testCase.verifyWarningFree(@() testCase.save( ...
+                {other, webResource.format}, NewInstanceSaveMode="create"));
+
+            testCase.verifyEqual(log.Type, ["ContentType"; "WebResource"])
+        end
+
         function testDryRunLeavesAnAssignedObjectInPlace(testCase)
             webResource = testCase.pullWebResource();
             other = openminds.core.miscellaneous.WebResource( ...
@@ -225,6 +287,23 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
 
             testCase.verifyNothingWritten()
             testCase.verifyEqual(log.Action, "unchanged")
+        end
+
+        function testLinkToATermTheLibraryLacksIsNotRecorded(testCase)
+            node = struct();
+            node.x_id = testCase.DatasetVersionIri;
+            node.x_type = {'https://openminds.om-i.org/types/Subject'};
+            node.(testCase.PropertyPrefix + "lookupLabel") = 'sub-01';
+            node.(testCase.PropertyPrefix + "species") = struct('x_id', ...
+                'https://openminds.om-i.org/instances/species/notInTheLocalLibrary');
+            testCase.MockClient.setInstanceResponse(node);
+
+            subject = kgpull(testCase.DatasetVersionIri, Client=testCase.MockClient);
+
+            species = omkg.internal.listChildren(subject, "species");
+            testCase.assertNumElements(species, 1)
+            testCase.verifyFalse( ...
+                omkg.internal.EmbeddedObjectRecord.instance().isRecorded(species{1}))
         end
 
         function testObjectNextToALinkInAMixedTypeList(testCase)
@@ -415,6 +494,59 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
             testCase.verifyEqual(testCase.MockClient.getCallCount('updateInstance'), 1)
         end
 
+        function testMatchOnALibraryInstanceWithASlashIsRefused(testCase, DryRun)
+            % The KG does not escape "/" in instance names, so the IRI
+            % cannot be split into a type and a name
+            contentType = openminds.core.data.ContentType('name', "application/x-test");
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+            node = testCase.createContentTypeKgNode();
+            node.http___schema_org_identifier = {char(testCase.ContentTypeIri); ...
+                'https://openminds.om-i.org/instances/contentTypes/application/x-test'};
+            testCase.MockClient.setInstanceResponse(node);
+
+            testCase.verifySaveErrorCause(@() testCase.save(contentType, DryRun=DryRun), ...
+                "OMKG:kgsave:UnsupportedLibraryInstance")
+            testCase.verifyNothingWritten()
+        end
+
+        function testMatchThatCannotBeCheckedIsRefused(testCase)
+            % The query lists the instance, but no stage returns the node
+            contentType = openminds.core.data.ContentType('name', "text/x-unread");
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.ContentTypeIri));
+
+            testCase.verifySaveErrorCause(@() testCase.save(contentType), ...
+                "OMKG:kgsave:LibraryCheckFailed")
+            testCase.verifyNothingWritten()
+        end
+
+        function testCacheIsNotAskedForATypeWithoutLibraryInstances(testCase)
+            % The cache maps KG IRIs of library instances of any type
+            omkg.internal.ControlledInstanceCache.instance().record( ...
+                testCase.PersonIri, testCase.LicenseOpenMindsIri)
+            person = openminds.core.actors.Person('givenName', "Jane", 'familyName', "Doe");
+            testCase.QueryClient.addQueryResponse(struct('x_id', testCase.PersonIri));
+
+            [id, log] = testCase.save(person);
+
+            testCase.verifyEqual(id, testCase.PersonIri)
+            testCase.verifyNotEqual(log.Action, "library")
+        end
+
+        function testDryRunMatchesAsTheSaveDoesThroughANewLink(testCase)
+            % The hardware system has no identifying value, so it is
+            % created; the second environment then matches the first
+            hardware = openminds.computation.HardwareSystem('description', "A workstation");
+            first = openminds.computation.Environment('name', "env", 'hardware', hardware);
+            second = openminds.computation.Environment('name', "env", 'hardware', hardware);
+
+            [~, dryRunLog] = testCase.save({first, second}, DryRun=true);
+            [~, log] = testCase.save({first, second});
+
+            testCase.verifyEqual(dryRunLog.Action(1:2), log.Action(1:2))
+            testCase.verifyEqual(sum(dryRunLog.Action == "create"), sum(log.Action == "create"))
+            testCase.verifyEqual(sum(log.Action == "create"), 2)
+        end
+
         function testLibraryInstanceThatIsNoControlledTermIsNotWritten(testCase, NewInstanceSaveMode)
             license = openminds.instanceFromIRI(testCase.LicenseOpenMindsIri);
             datasetVersion = openminds.core.products.DatasetVersion( ...
@@ -470,6 +602,27 @@ classdef KgsaveEmbeddedInLinkTest < matlab.unittest.TestCase
                 {person; struct('x_id', testCase.OrganizationIri)};
             testCase.MockClient.setInstanceResponse(node);
             datasetVersion = kgpull(testCase.DatasetVersionIri, Client=testCase.MockClient);
+        end
+
+        function node = createWebResourceKgNode(testCase, kgIri, iri)
+            node = struct();
+            node.x_id = char(kgIri);
+            node.x_type = {'https://openminds.om-i.org/types/WebResource'};
+            node.(testCase.PropertyPrefix + "IRI") = char(iri);
+        end
+
+        function verifySaveErrorCause(testCase, saveFunction, causeIdentifier)
+            try
+                saveFunction();
+                testCase.verifyFail("kgsave did not error.")
+            catch ME
+                identifiers = string(ME.identifier);
+                for i = 1:numel(ME.cause)
+                    identifiers(end+1) = string(ME.cause{i}.identifier); %#ok<AGROW>
+                end
+                testCase.verifyTrue(ismember(causeIdentifier, identifiers), ...
+                    sprintf('Expected %s, got %s', causeIdentifier, strjoin(identifiers, ", ")))
+            end
         end
 
         function webResource = createWebResourceWithNewContentType(~)
