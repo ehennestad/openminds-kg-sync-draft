@@ -57,6 +57,7 @@ The functions for reading and writing instances are at the top level. The functi
 | | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
 | `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` (`Space` `""`: every readable space) | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | |
+| `kgdownload` | `Files` | empty (every file) | Wildcard patterns of the files to download or create placeholders for, matched against each file's path in the repository: `"*.nwb"`, `"sub-01/*"`, `"*_ephys*"`. Passed to the `Include` option of the EBRAINS-MATLAB functions, with the rules of their `Exclude` patterns. |
 | `kgdownload` | `Virtual` | `false` | Create empty placeholder files (`ebrains.bucket.createVirtualBucket`) instead of downloading (`ebrains.bucket.sync.fromBucket`). |
 | | `DryRun` | `false` | List the files a download would fetch; not with `Virtual`. |
 | | `Server`, `Client`, `BucketClient` | preference, new clients | `BucketClient` is the data-proxy client. |
@@ -216,7 +217,7 @@ fairgraph reference: commit 61b922f (0.17 development), `fairgraph/kgobject.py` 
 | Generated queries | `generate_query` | the queries `kgsave` and `kglist` run (`omkg.internal.kg.buildExistenceQuery`, `buildFilterQuery`) | not in v1 (D8, #11): no public function returns a query for a type to edit or store; `kgquery` takes a written specification |
 | Release, unrelease, status | `KGClient.release`, `unrelease`, `is_released` | `omkg.curation.release`, `omkg.curation.unrelease`, `omkg.curation.releaseStatus` (the status as text, not a logical) | done |
 | Spaces | `KGClient.spaces`, `configure_space`, `move_to_space` | `kgspaces()`, a table of names and permissions; `omkg.curation.move(target, space)`; the JSON space table picks the space of a new instance (`Space="auto"`) | done for listing and moving; `configure_space` is not added: kg-core marks the space specification and type assignment endpoints `@Admin`, and fairgraph calls them through its admin client. Seeding the space table from the KG is #19 |
-| Download files | `DatasetVersion.download`, `File.download`, `accept_terms_of_use` | `kgdownload(target, folder)`: the files of the repository's data-proxy bucket, resumable, or placeholders with `Virtual=true` | done for dataset versions; no download of a single file; no terms-of-use prompt (fairgraph's is a question it asks itself, which the data-proxy does not check for public data) |
+| Download files | `DatasetVersion.download`, `File.download`, `accept_terms_of_use` | `kgdownload(target, folder)`: the files of the repository's data-proxy bucket, resumable, or placeholders with `Virtual=true` | done for dataset versions; `Files` selects files by wildcard patterns; no terms-of-use prompt (fairgraph's is a question it asks itself, which the data-proxy does not check for public data) |
 | Retries | `retry_on_connection_error` with backoff | the EBRAINS-MATLAB clients: a read is sent again after a 429, 502, 503 or 504 response or a timeout, a PUT or DELETE after a 429 or 503, up to `MaxRetries` times (default 3) with a delay of `RetryDelay` seconds (default 1) that doubles each time | done in EBRAINS-MATLAB; a POST, such as creating an instance, is not sent again |
 | Activity log, dry run | `ActivityLog` in `save` | `[ids, log] = kgsave(...)`: one row per instance written, with its payload; `DryRun=true` | done; an Update with nothing to send is logged as `"unchanged"` |
 | Read into a collection, write from one | `fairgraph/collection.py` | `openminds.Collection.fromStore(omkg.KGMetadataStore(...))`, `collection.save()` | done |
@@ -237,6 +238,7 @@ fairgraph has no session-wide stage either: each read takes `release_status`, de
 - **D7, curation namespace.** The functions that change an instance's release status or space are in `omkg.curation`; the top level holds the functions that read and write instances.
 - **D8, not in v1.** fairgraph's `"any"` stage and generated queries (#11) are not in v1. `kglist`, `kgcount` and `kgquery` take one `Stage` per call; `kgquery` runs a stored query or a query specification the user writes.
 - **D9, kgdownload.** `kgdownload(datasetVersion, folder)` downloads every file by default; `Virtual=true` creates empty placeholders instead. fairgraph downloads one zip archive from `data.kg.ebrains.eu`; `kgdownload` syncs the files from the data-proxy, so an interrupted download continues and a second run fetches only what changed.
+- **D10, kgdownload file selection.** `Files` takes wildcard patterns (`*`, `?`, `**`, with the rules of EBRAINS-MATLAB's `Exclude`), not regular expressions. Regular expressions can be added if there is demand for them.
 
 ## Open questions
 

@@ -78,6 +78,28 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             testCase.verifyTrue(isfile(fullfile(testCase.Folder, "README.md")))
         end
 
+        function testFilesSelectsTheFilesToDownload(testCase)
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+        end
+
+        function testFilesSelectsAFolderFromTheRoot(testCase)
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="sub-01/*", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+        end
+
+        function testFilesSelectsThePlaceholders(testCase)
+            kgdownload(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
+                Files="README*", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "README.md")))
+            testCase.verifyFalse(isfile(fullfile(testCase.Folder, "sub-01", "data.nwb")))
+        end
+
         function testTakesADatasetVersionInstance(testCase)
             datasetVersion = openminds.core.DatasetVersion(id=testCase.KgPrefix + testCase.VersionUUID);
 
