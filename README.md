@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release` and `omkg.curation.releaseStatus` release instances and report their release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgdownload` downloads the files of a dataset version; `kgsavequery` stores a query that `kgquery` runs; `kgspaces` lists the spaces you can read. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release`, `omkg.curation.unrelease` and `omkg.curation.releaseStatus` release instances, withdraw a release and report the release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -35,9 +35,10 @@ omkg.startup()
 
 ### Syntax examples
 
-List one page of the people in a KG space:
+List one page of the people in every space you may read, or in one KG space:
 ```matlab
-[persons, nextPage] = kglist("Person", Space="common", Size=20)
+[persons, nextPage] = kglist("Person", Size=20)
+persons = kglist("Person", Space="common", Size=20)
 ```
 
 List only the instances whose properties hold given values (text is compared ignoring case):
@@ -60,6 +61,12 @@ Download instances, and the instances they link to, one level deep:
 dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
 ```
 
+Download the files of a dataset version into a folder, or create empty placeholder files for them with `Virtual=true`. Running it again downloads only what is missing or changed:
+```matlab
+kgdownload(datasetVersionIdentifier, "data", DryRun=true)   % list the files
+kgdownload(datasetVersionIdentifier, "data")
+```
+
 List the KG instances that link to an instance, such as the dataset versions that study a subject:
 ```matlab
 [subject, links] = kgpull(subjectIdentifier);
@@ -72,6 +79,11 @@ Run a query stored in the KG. Results in instance shape (with `@id`, `@type` and
 rows = kgquery(queryIdentifier, AsOpenMINDS=false)
 ```
 
+Store a query specification in your private space, and run it by the identifier it returns:
+```matlab
+queryIdentifier = kgsavequery(fileread("myQuery.json"));
+```
+
 Save instances. Linked instances are saved first; a new instance that matches an existing KG instance by its identifying values (for a person, given and family name) is saved to that instance instead of creating a copy:
 ```matlab
 ids = kgsave(someInstance)
@@ -82,10 +94,11 @@ Delete instances:
 kgdelete(someInstance)
 ```
 
-Release instances and read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`):
+Release instances, read their release status (`"RELEASED"`, `"HAS_CHANGED"` or `"UNRELEASED"`) and withdraw a release:
 ```matlab
 omkg.curation.release(someInstance)
 omkg.curation.releaseStatus(someInstance)
+omkg.curation.unrelease(someInstance)
 ```
 
 Move instances to another space before they are released; they keep their KG identifiers:
@@ -93,7 +106,12 @@ Move instances to another space before they are released; they keep their KG ide
 omkg.curation.move(someInstance, "collab-my-collab")
 ```
 
-Preferences hold the default server and space and the default of `kgsave`'s `NewInstanceSaveMode`:
+List the spaces you can read, with your permissions in each:
+```matlab
+spaces = kgspaces()
+```
+
+Preferences hold the default server, the space for new instances and the default of `kgsave`'s `NewInstanceSaveMode`:
 ```matlab
 omkg.setpref("DefaultSpace", "myspace")
 omkg.getpref("DefaultServer")

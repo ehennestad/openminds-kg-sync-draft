@@ -37,7 +37,7 @@ function release(target, options)
 %   omkg.curation.release(dataset)
 %   omkg.curation.releaseStatus(dataset)   % "RELEASED"
 %
-% See also: omkg.curation.releaseStatus, omkg.curation.move, kgpull, kgsave, kgdelete
+% See also: omkg.curation.unrelease, omkg.curation.releaseStatus, omkg.curation.move, kgpull, kgsave, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}

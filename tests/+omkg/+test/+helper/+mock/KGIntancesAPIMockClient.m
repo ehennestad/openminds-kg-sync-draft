@@ -6,7 +6,8 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 % - getInstance (for kgpull)
 % - createNewInstance, createNewInstanceWithId, updateInstance, replaceInstance (for kgsave)
 % - deleteInstance (for kgdelete, kgdeleteById)
-% - releaseInstance, getReleaseStatus (for omkg.curation.release, omkg.curation.releaseStatus)
+% - releaseInstance, unreleaseInstance, getReleaseStatus (for omkg.curation.release,
+%   omkg.curation.unrelease, omkg.curation.releaseStatus)
 % - moveInstance (for omkg.curation.move)
 % - getInstancesBulk (for kgpull link resolution)
 %
@@ -44,6 +45,8 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
         % Error simulation
         ErrorToThrow = []
         MethodsToError = string.empty()
+        % Errors thrown only for one identifier, set with setErrorFor
+        IdentifierErrors = struct('method', {}, 'identifier', {}, 'error', {})
 
         % Call tracking
         Calls = struct('method', {}, 'timestamp', {}, 'args', {}, 'options', {})
@@ -139,9 +142,17 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             end
         end
 
+        function setErrorFor(obj, methodName, identifier, exception)
+            % setErrorFor - Throw an error from a method for one identifier only
+            %   Supported by unreleaseInstance.
+            obj.IdentifierErrors(end+1) = struct('method', string(methodName), ...
+                'identifier', string(identifier), 'error', exception);
+        end
+
         function clearErrors(obj)
             obj.ErrorToThrow = [];
             obj.MethodsToError = string.empty();
+            obj.IdentifierErrors(:) = [];
         end
 
         %% KG API Method Implementations
@@ -150,7 +161,7 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
                 type  (1,1) string
                 requiredParams.stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
-                requiredParams.space (1,1) string {mustBeNonzeroLengthText} = "dataset"
+                requiredParams.space (1,1) string = ""
                 optionalParams.?ebrains.kg.query.ReturnOptions
                 optionalParams.searchByLabel          string
                 optionalParams.filterProperty         string
@@ -329,6 +340,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             result = [];
         end
 
+        function unreleaseInstance(obj, identifier, serverOptions)
+            arguments
+                obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
+                identifier (1,1) string
+                serverOptions.Server (1,1) ebrains.kg.enum.KGServer = "prod"
+            end
+
+            obj.recordCall('unreleaseInstance', {identifier}, struct('serverOptions', serverOptions));
+            obj.checkForError('unreleaseInstance');
+            isSet = string({obj.IdentifierErrors.method}) == "unreleaseInstance" ...
+                & string({obj.IdentifierErrors.identifier}) == identifier;
+            if any(isSet)
+                throw(obj.IdentifierErrors(find(isSet, 1)).error)
+            end
+        end
+
         function result = getReleaseStatus(obj, identifier, requiredParams, serverOptions)
             arguments
                 obj (1,1) omkg.test.helper.mock.KGIntancesAPIMockClient
@@ -361,11 +388,16 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
 
             if responseOptions.RawOutput
                 % The response text of one stage: one entry per identifier,
-                % holding InstanceResponse unless the stage is listed in
+                % holding the node of BulkResponse with that identifier, or
+                % else InstanceResponse, unless the stage is listed in
                 % MissingInStages.
                 entries = containers.Map();
-                if ~isempty(obj.InstanceResponse) && ~any(obj.MissingInStages == stage)
-                    entries(char(identifiers(1))) = struct('data', obj.InstanceResponse);
+                node = obj.findBulkNode(identifiers(1));
+                if isempty(node)
+                    node = obj.InstanceResponse;
+                end
+                if ~isempty(node) && ~any(obj.MissingInStages == stage)
+                    entries(char(identifiers(1))) = struct('data', node);
                 end
                 result = ['{"data":', jsonencode(entries), '}'];
                 return
@@ -521,6 +553,13 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
             end
         end
 
+        function count = countRequestsFor(obj, identifier)
+            % countRequestsFor - Number of getInstance and getInstancesBulk calls that ask for identifier
+            uuid = omkg.internal.util.getIdentifierUUID(identifier);
+            calls = [obj.getCallsFor('getInstance'), obj.getCallsFor('getInstancesBulk')];
+            count = sum(arrayfun(@(call) any(endsWith(string(call.args{1}), uuid)), calls));
+        end
+
         function count = countBulkCalls(obj, rawOutput)
             % countBulkCalls - Number of getInstancesBulk calls with the given RawOutput
             %
@@ -588,18 +627,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
     methods (Access = private)
         function page = selectPage(obj, list, optionalParams)
             % selectPage - The slice of the full list a paged request asks for
+            %
+            %   Like kg-core, a request without size gets the whole list,
+            %   whatever its from: kg-core applies from and size together,
+            %   as one LIMIT clause, and only when size is given.
             if ~iscell(list)
                 list = num2cell(list);
             end
             list = reshape(list, 1, []);
 
             from = 0;
-            if isfield(optionalParams, 'from')
-                from = double(optionalParams.from);
-            end
             pageSize = numel(list);
             if isfield(optionalParams, 'size')
                 pageSize = double(optionalParams.size);
+                if isfield(optionalParams, 'from')
+                    from = double(optionalParams.from);
+                end
             end
             pageSize = min(pageSize, obj.ListPageSizeCap);
 
@@ -609,6 +652,22 @@ classdef KGIntancesAPIMockClient < ebrains.kg.api.InstancesClient
                 page = cell(1, 0);
             else
                 page = list(first:last);
+            end
+        end
+
+        function node = findBulkNode(obj, identifier)
+            % findBulkNode - The node of BulkResponse whose @id ends with the identifier's UUID, or []
+            node = [];
+            uuid = omkg.internal.util.getIdentifierUUID(identifier);
+            nodes = obj.BulkResponse;
+            if ~iscell(nodes)
+                nodes = num2cell(nodes);
+            end
+            for i = 1:numel(nodes)
+                if isstruct(nodes{i}) && isfield(nodes{i}, 'x_id') && endsWith(string(nodes{i}.x_id), uuid)
+                    node = nodes{i};
+                    return
+                end
             end
         end
 

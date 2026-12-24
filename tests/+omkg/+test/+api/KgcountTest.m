@@ -57,14 +57,21 @@ classdef KgcountTest < matlab.unittest.TestCase
             testCase.verifyEqual(call.options.serverOptions.Server, ebrains.kg.enum.KGServer.PROD)
         end
 
-        function testSpaceDefaultsToThePreference(testCase)
-            omkg.setpref("DefaultSpace", "myspace")
+        function testCountsEveryReadableSpaceByDefault(testCase)
             testCase.Client.ListResponse = {};
 
             kgcount("Person", Client=testCase.Client, QueryClient=testCase.QueryClient);
 
             call = testCase.Client.getLastCallFor('listInstances');
-            testCase.verifyEqual(call.options.requiredParams.space, "myspace")
+            testCase.verifyEqual(call.options.requiredParams.space, "")
+        end
+
+        function testFilterQueryRunsOverEveryReadableSpaceByDefault(testCase)
+            kgcount("Person", Filter=struct("familyName", "Doe"), ...
+                Client=testCase.Client, QueryClient=testCase.QueryClient);
+
+            options = testCase.QueryClient.QueryOptions{1};
+            testCase.verifyFalse(any(cellfun(@(option) isequal(option, "restrictToSpaces"), options)))
         end
 
         function testFilterCountsTheMatchesOfEveryPage(testCase)

@@ -6,8 +6,9 @@ function [instances, nextPage] = kglist(type, options)
 %   [instances, nextPage] = kglist(type, Name, Value)
 %
 % Description:
-%   Lists one page of the instances of the given type in a KG space and
-%   returns them as openMINDS instances. Their links are references.
+%   Lists one page of the instances of the given type, in every KG space
+%   the user may read or in one space, and returns them as openMINDS
+%   instances. Their links are references.
 %
 %   With Filter, only the instances whose properties hold the given
 %   values are listed. kglist then runs a KG query for the identifiers of
@@ -26,8 +27,8 @@ function [instances, nextPage] = kglist(type, options)
 % Name-Value Arguments:
 %   Space - KG space to list from
 %       Type: string
-%       Default: the "DefaultSpace" preference. "auto" picks the space the
-%       space configuration names for the type.
+%       Default: "", every space the user may read. "auto" picks the space
+%       the space configuration names for the type.
 %
 %   Stage - Stage to list from: "RELEASED" (default) or "IN_PROGRESS"
 %
@@ -49,7 +50,9 @@ function [instances, nextPage] = kglist(type, options)
 %
 %   From - Offset of the first instance to list. Default: 0
 %
-%   Size - Most instances to list. Default: the KG's page size.
+%   Size - Most instances to list. Default: 100. A size is always sent,
+%       because the KG returns every result and ignores the offset of a
+%       request without one.
 %
 %   Server - KG server. Default: the "DefaultServer" preference.
 %
@@ -75,7 +78,7 @@ function [instances, nextPage] = kglist(type, options)
 %       of the type.
 %
 % Example:
-%   [people, nextPage] = kglist("Person", Space="common", Size=20);
+%   [people, nextPage] = kglist("Person", Size=20);
 %   while ~isempty(people)
 %       % ... process people ...
 %       [people, nextPage] = nextPage();
@@ -87,11 +90,11 @@ function [instances, nextPage] = kglist(type, options)
 
     arguments
         type (1,1) openminds.enum.Types
-        options.Space (1,1) string = omkg.getpref("DefaultSpace")
+        options.Space (1,1) string = ""
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
         options.Filter (1,1) struct {omkg.internal.validator.mustNameProperties(options.Filter, type)}
         options.From (1,1) uint64 = 0
-        options.Size (1,1) uint64
+        options.Size (1,1) uint64 {mustBePositive} = 100
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client (1,1) ebrains.kg.api.InstancesClient = ebrains.kg.api.InstancesClient()
         options.QueryClient (1,1) ebrains.kg.api.QueriesClient = ebrains.kg.api.QueriesClient()
@@ -128,11 +131,11 @@ end
 
 function [kgNodes, numListed] = listNodes(type, space, options)
 % listNodes - One page of the nodes of a type, from the instances endpoint
+%
+%   InstancesClient.listInstances sends no space when space is "", and
+%   the KG then lists every space the user may read.
     request = {"stage", options.Stage, "space", space, "from", options.From, ...
-        "Server", options.Server};
-    if isfield(options, "Size")
-        request = [request, {"size", options.Size}];
-    end
+        "size", options.Size, "Server", options.Server};
 
     kgNodes = options.Client.listInstances(type, request{:});
     if ~iscell(kgNodes)
@@ -152,10 +155,11 @@ function [kgNodes, numListed] = listMatchingNodes(type, space, options)
 
     query = omkg.internal.kg.buildFilterQuery(type, options.Filter);
 
-    request = {"stage", options.Stage, "from", options.From, ...
-        "restrictToSpaces", space, "Server", options.Server};
-    if isfield(options, "Size")
-        request = [request, {"size", options.Size}];
+    request = {"stage", options.Stage, "from", options.From, "size", options.Size, ...
+        "Server", options.Server};
+    % A query without restrictToSpaces runs over every space the user may read.
+    if space ~= ""
+        request = [request, {"restrictToSpaces", space}];
     end
     matches = options.QueryClient.runDynamicQuery(query, request{:});
 
