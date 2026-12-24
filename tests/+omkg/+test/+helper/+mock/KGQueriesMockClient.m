@@ -2,7 +2,11 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 % KGQueriesMockClient - KG query API client that answers from set responses
 %
 %   saveQuery records each query it is given in SavedQueries, or throws
-%   the error set with setSaveQueryError for as many calls as it says.
+%   the error set with setSaveQueryError for as many calls as it says. A
+%   failed save removes the stored query under its identifier, as the KG
+%   holds nothing there after kgsavequery deletes it, unless the error was
+%   set with StoredAnyway=true, for a save the KG carried out before the
+%   error.
 %
 %   getQuery answers for the queries added with addStoredQuery and, like
 %   the real client, throws EBRAINS:KG_API:getQuery:NotFound for any other
@@ -49,6 +53,7 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
 
         SaveQueryError = MException.empty
         NumSaveQueryErrors (1,1) double = 0
+        SaveQueryStoredAnyway (1,1) logical = false
     end
 
     methods
@@ -88,15 +93,17 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
             obj.StoredQueryTexts(end+1) = text + "}";
         end
 
-        function setSaveQueryError(obj, exception, numCalls)
+        function setSaveQueryError(obj, exception, numCalls, options)
             % setSaveQueryError - Throw exception from the next numCalls saveQuery calls
             arguments
                 obj (1,1) omkg.test.helper.mock.KGQueriesMockClient
                 exception (1,1) MException
                 numCalls (1,1) double = Inf
+                options.StoredAnyway (1,1) logical = false
             end
             obj.SaveQueryError = exception;
             obj.NumSaveQueryErrors = numCalls;
+            obj.SaveQueryStoredAnyway = options.StoredAnyway;
         end
 
         function result = getQuery(obj, identifier, serverOptions, responseOptions)
@@ -121,6 +128,11 @@ classdef KGQueriesMockClient < ebrains.kg.api.QueriesClient
         function result = saveQuery(obj, identifier, jsonldPayload, varargin)
             if obj.NumSaveQueryErrors > 0
                 obj.NumSaveQueryErrors = obj.NumSaveQueryErrors - 1;
+                if ~obj.SaveQueryStoredAnyway
+                    isStored = obj.StoredQueryUUIDs == string(identifier);
+                    obj.StoredQueryUUIDs(isStored) = [];
+                    obj.StoredQueryTexts(isStored) = [];
+                end
                 throw(obj.SaveQueryError)
             end
             obj.SavedQueries(end+1) = struct('Identifier', string(identifier), ...

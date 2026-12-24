@@ -108,7 +108,8 @@ Preferences are saved as a struct in `OMKGPreferences.mat` in `prefdir`.
 | `OMKG:kgsavequery:InvalidQuery` | `kgsavequery` was given text that is not a JSON object; nothing is sent. |
 | `OMKG:kgsavequery:NotAQuery` | `kgsavequery` was given the `Identifier` of a KG instance that is not a stored query, or of a record with the query type that also has another type or openMINDS properties. |
 | `OMKG:kgsavequery:SpaceMismatch` | `kgsavequery` was given a `Space` other than the space of the stored query under `Identifier`. |
-| `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the old query is stored again, and the message says whether that worked. |
+| `OMKG:kgsavequery:ReplaceFailed` | The stored query under `Identifier` was deleted and storing the new one failed; the old query is stored again, and the message says whether that worked and, when it did not, names the file in `tempdir` that holds the old query. |
+| `OMKG:kgsavequery:ReplaceUncertain` | Storing the new query ended in a timeout, 502 or 504, and a query is stored under `Identifier`, most likely the new one; the old query is not stored again. |
 | `OMKG:curation:UnreleaseFailed` | `omkg.curation.unrelease` could not unrelease one or more released instances; the others are unreleased, and the message lists the failed ones. |
 | `OMKG:kgsave:InvalidInstances` | `kgsave` or the store's `save` was given something other than openMINDS instances. |
 | `OMKG:KGMetadataStore:NoIdentifiers` | `load` of an `omkg.KGMetadataStore` created without `Identifiers`. |
