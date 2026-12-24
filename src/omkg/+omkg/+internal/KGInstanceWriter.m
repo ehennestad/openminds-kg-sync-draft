@@ -363,8 +363,8 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         % copyOf - The copy of an embedded object that stands in for it in another property
         %
         %   The copy made by an earlier save of the session, if there is
-        %   one, given the current values of object, so that an edit of
-        %   object since that save is sent as an update of the copy;
+        %   one, given the values that changed in object since that save,
+        %   so that such an edit is sent as an update of the copy;
         %   otherwise a new copy, which a real save records in
         %   omkg.internal.EmbeddedObjectRecord.
             identifier = char(string(object.id));
@@ -384,18 +384,23 @@ classdef KGInstanceWriter < openminds.interface.MetadataStore
         end
 
         function carryOverValues(obj, object, copy)
-        % carryOverValues - Give the copy of an embedded object the values the object holds now
+        % carryOverValues - Give the copy of an embedded object what changed in the object since its last save
         %
-        %   A dry run records the values it replaces, for undoLocalChanges.
-            for propertyName = setdiff(reshape(string(object.PropertyNames), 1, []), "id")
-                if isequal(copy.(propertyName), object.(propertyName))
-                    continue
-                end
+        %   Only the properties of object that changed since the copy last
+        %   took its values are set, so that an edit of the copy itself,
+        %   which after the first save is what the property holds, is kept.
+        %   A real save records the values carried over; a dry run records
+        %   the values it replaces, for undoLocalChanges.
+            record = omkg.internal.EmbeddedObjectRecord.instance();
+            for propertyName = record.listChangedSinceCopy(object)
                 if obj.DryRun
                     obj.ChangedProperties(end+1) = struct('Instance', copy, ...
                         'PropertyName', propertyName, 'Value', {{copy.(propertyName)}});
                 end
                 copy.(propertyName) = object.(propertyName);
+            end
+            if ~obj.DryRun
+                record.recordCopiedValues(object)
             end
         end
 
