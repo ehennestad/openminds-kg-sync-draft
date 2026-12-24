@@ -74,7 +74,7 @@ function [kgNodes, numRequestedNodes, incomingLinks] = downloadGraph(identifiers
             "incomingLinksPageSize", options.IncomingLinksPageSize};
     end
     if isscalar(requestedUUIDs)
-        requestedNodes = fetchOneNode(options.Client, requestedUUIDs, options.Stage, ...
+        requestedNodes = omkg.internal.kg.fetchNode(options.Client, requestedUUIDs, options.Stage, ...
             incomingLinksRequest, options.Server);
     else
         requestedNodes = options.Client.getInstancesBulk( ...
@@ -147,57 +147,31 @@ function nodes = asRow(nodes)
     nodes = reshape(nodes, 1, []);
 end
 
-function kgNode = fetchOneNode(client, uuid, stages, requestOptions, server)
-% fetchOneNode - Read one node through the bulk endpoint, one stage at a time
-%
-%   kg-core's GET /instances/{id} checks the MINIMAL_READ right on the
-%   instance's space before it looks at the stage, so a user without
-%   curator rights there is refused (HTTP 403) in every stage. The bulk
-%   endpoint (POST /instancesByIds) checks the read right of the stage
-%   asked for, so it returns the released version to that user.
-%   getInstancesBulk sends a single identifier to GET /instances/{id};
-%   with RawOutput it sends it to the bulk endpoint, for one stage per
-%   request. (kg-core source at commit 0994808.)
-%
-%   Returns the decoded node, or {} when no stage holds it.
-
-    kgNode = {};
-    for stage = reshape(stages, 1, [])
-        body = client.getInstancesBulk(uuid, stage, requestOptions{:}, ...
-            "Server", server, "RawOutput", true);
-        response = jsondecode(char(body));
-        % The response holds one entry, keyed by the UUID.
-        if isstruct(response.data)
-            entries = struct2cell(response.data);
-            if ~isempty(entries) && isfield(entries{1}, "data") && ~isempty(entries{1}.data)
-                kgNode = entries{1}.data;
-                return
-            end
-        end
-    end
-end
-
 function kgNodes = fetchNodes(client, kgIRIs, stage, server)
 % fetchNodes - Download linked nodes, leaving out those the KG does not return
 %
-%   A request for several identifiers leaves out those the KG cannot
-%   return, while a request for one identifier is answered with an error.
-%   A linked node that cannot be retrieved is treated the same way in both
-%   cases: reported with a warning and left out, so that one dead link
-%   does not abort the pull. The nodes are returned with their keywords
-%   normalized (at_id, at_type) but not simplified otherwise.
+%   Several identifiers go to the bulk endpoint, which leaves out those
+%   the KG cannot return. One identifier is read with fetchNode, also
+%   through the bulk endpoint, because getInstancesBulk would send it to
+%   GET /instances/{id}, which refuses a user without curator rights in
+%   the instance's space. A linked node that cannot be retrieved is
+%   reported with a warning and left out, so that one dead link does not
+%   abort the pull. The nodes are returned with their keywords normalized
+%   (at_id, at_type) but not simplified otherwise.
 
-    try
-        kgNodes = client.getInstancesBulk(kgIRIs, stage, "Server", server);
-    catch ME
-        if strcmp(ME.identifier, 'EBRAINS:KG_API:getInstance:NotFound')
+    if isscalar(kgIRIs)
+        uuid = omkg.internal.util.getIdentifierUUID(kgIRIs);
+        kgNode = omkg.internal.kg.fetchNode(client, uuid, stage, {}, server);
+        if isempty(kgNode)
             warning('OMKG:downloadGraph:LinkedInstanceNotFound', ...
-                'Failed to retrieve the linked instance "%s": %s', ...
-                strjoin(kgIRIs, ", "), ME.message)
+                'Failed to retrieve the linked instance "%s": the KG returned it in no stage.', ...
+                kgIRIs)
             kgNodes = cell(1, 0);
             return
         end
-        rethrow(ME)
+        kgNodes = {kgNode};
+    else
+        kgNodes = client.getInstancesBulk(kgIRIs, stage, "Server", server);
     end
     kgNodes = asRow(omkg.internal.conversion.normalizeJsonLdKeywords(asRow(kgNodes)));
 end

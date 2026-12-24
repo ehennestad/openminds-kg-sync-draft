@@ -46,7 +46,7 @@ function move(target, space, options)
 %   person = kgpull(personIdentifier);
 %   omkg.curation.move(person, "collab-my-collab")
 %
-% See also: kgsave, omkg.curation.release, kgdelete
+% See also: kgspaces, kgsave, omkg.curation.release, kgdelete
 
     arguments
         target {omkg.internal.validator.mustBeInstanceOrIdentifier}

@@ -1,8 +1,9 @@
-function queryJson = buildExistenceQuery(instance, identifyingProperties)
+function queryJson = buildExistenceQuery(instance, identifyingProperties, getLinkIdentifier)
 % buildExistenceQuery - KG query for the instances whose identifying values match an instance
 %
 % Syntax:
 %   queryJson = omkg.internal.kg.buildExistenceQuery(instance, identifyingProperties)
+%   queryJson = omkg.internal.kg.buildExistenceQuery(instance, identifyingProperties, getLinkIdentifier)
 %
 % Description:
 %   Builds a query for the KG query endpoint (ebrains.kg.api.QueriesClient
@@ -29,11 +30,14 @@ function queryJson = buildExistenceQuery(instance, identifyingProperties)
 %   identifying properties. kgsave then creates a new instance.
 %
 % Input Arguments:
-%   instance - The instance to look for (openminds.Node). Its linked
-%       instances must be saved first, so that they carry KG identifiers.
+%   instance - The instance to look for (openminds.Node)
 %   identifyingProperties - Struct with one field per openMINDS type short
 %       name, holding the names of its identifying properties, as read
 %       from resources/defaults/identifying_properties.json.
+%   getLinkIdentifier - Function handle that returns the identifier of a
+%       linked instance (string). Default: its id. Pass a function that
+%       looks up the KG identifier to match on linked instances that are
+%       not saved yet.
 %
 % Output Arguments:
 %   queryJson - The query as JSON text (string), or "".
@@ -43,10 +47,11 @@ function queryJson = buildExistenceQuery(instance, identifyingProperties)
     arguments
         instance (1,1) openminds.Node
         identifyingProperties (1,1) struct
+        getLinkIdentifier (1,1) function_handle = @(linkedInstance) string(linkedInstance.id)
     end
 
     queryJson = "";
-    filterProperties = buildFilterProperties(instance, identifyingProperties);
+    filterProperties = buildFilterProperties(instance, identifyingProperties, getLinkIdentifier);
     if isempty(filterProperties)
         return
     end
@@ -71,7 +76,7 @@ function queryJson = buildExistenceQuery(instance, identifyingProperties)
     queryJson = string(jsonencode(query));
 end
 
-function filterProperties = buildFilterProperties(instance, identifyingProperties)
+function filterProperties = buildFilterProperties(instance, identifyingProperties, getLinkIdentifier)
 % buildFilterProperties - One query property per identifying value; {} if any is missing
 %
 %   Returns a row cell array of structs. An empty cell array means the
@@ -106,7 +111,7 @@ function filterProperties = buildFilterProperties(instance, identifyingPropertie
 
             item = items{i};
             if isa(item, 'openminds.Node') && isEmbedded
-                nested = buildFilterProperties(item, identifyingProperties);
+                nested = buildFilterProperties(item, identifyingProperties, getLinkIdentifier);
                 if isempty(nested)
                     filterProperties = {};
                     return
@@ -114,7 +119,7 @@ function filterProperties = buildFilterProperties(instance, identifyingPropertie
                 queryProperty.structure = nested;
 
             elseif isa(item, 'openminds.Node')
-                linkFilter = buildLinkFilter(item);
+                linkFilter = buildLinkFilter(getLinkIdentifier(item));
                 if isempty(linkFilter)
                     filterProperties = {};
                     return
@@ -131,9 +136,8 @@ function filterProperties = buildFilterProperties(instance, identifyingPropertie
     filterProperties = collected;
 end
 
-function linkFilter = buildLinkFilter(linkedInstance)
+function linkFilter = buildLinkFilter(identifier)
 % buildLinkFilter - Query property matching a linked node by identifier; [] for a blank node
-    identifier = string(linkedInstance.id);
     if startsWith(identifier, omkg.internal.constants.KgInstanceIRIPrefix + "/")
         filterPath = "@id";
     elseif startsWith(identifier, "http")

@@ -1,5 +1,5 @@
 classdef ReleaseTest < matlab.unittest.TestCase
-% ReleaseTest - Unit tests for omkg.curation.release and omkg.curation.releaseStatus
+% ReleaseTest - Unit tests for omkg.curation.release, omkg.curation.unrelease and omkg.curation.releaseStatus
 
     properties (Constant)
         UUID1 = "12345678-1234-5678-9012-123456789012"
@@ -66,6 +66,61 @@ classdef ReleaseTest < matlab.unittest.TestCase
                 @() omkg.curation.release([testCase.UUID1, testCase.UUID2], Client=testCase.Client), ...
                 "EBRAINS:KG_API:releaseInstance:Forbidden");
             testCase.verifyEqual(testCase.Client.getCallCount("releaseInstance"), 1);
+        end
+
+        function testUnreleaseTakesInstancesAndIdentifiers(testCase)
+            person = openminds.core.Person(id=testCase.kgIri(testCase.UUID1));
+
+            omkg.curation.unrelease({person}, Server="prod", Client=testCase.Client);
+            omkg.curation.unrelease(testCase.UUID2, Server="prod", Client=testCase.Client);
+
+            calls = testCase.Client.getCallsFor("unreleaseInstance");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2]);
+            testCase.verifyTrue(testCase.Client.wasCalledWithOption( ...
+                "unreleaseInstance", "Server", ebrains.kg.enum.KGServer("prod")));
+        end
+
+        function testUnreleaseSkipsAnInstanceThatIsNotReleased(testCase)
+            % The KG answers BadRequest to an unrelease of an unreleased instance
+            testCase.Client.setErrorFor("unreleaseInstance", testCase.UUID1, ...
+                MException("EBRAINS:KG_API:unreleaseInstance:BadRequest", "Instance not found"));
+            testCase.Client.ReleaseStatusResponses = "UNRELEASED";
+
+            omkg.curation.unrelease([testCase.UUID1, testCase.UUID2], Client=testCase.Client);
+
+            calls = testCase.Client.getCallsFor("unreleaseInstance");
+            testCase.verifyEqual(string(cellfun(@(args) args{1}, {calls.args})), ...
+                [testCase.UUID1, testCase.UUID2]);
+        end
+
+        function testUnreleaseCarriesOnAndListsTheFailedInstances(testCase)
+            testCase.Client.setErrorFor("unreleaseInstance", testCase.UUID1, ...
+                MException("EBRAINS:KG_API:unreleaseInstance:Forbidden", "No release rights"));
+            testCase.Client.ReleaseStatusResponses = "RELEASED";
+
+            try
+                omkg.curation.unrelease([testCase.UUID1, testCase.UUID2], Client=testCase.Client);
+                testCase.verifyFail("unrelease did not error.")
+            catch ME
+                testCase.verifyEqual(ME.identifier, 'OMKG:curation:UnreleaseFailed')
+                testCase.verifySubstring(ME.message, char(testCase.UUID1 + ": No release rights"))
+                testCase.verifyFalse(contains(ME.message, testCase.UUID2))
+                testCase.verifyEqual(ME.cause{1}.identifier, 'EBRAINS:KG_API:unreleaseInstance:Forbidden')
+            end
+            testCase.verifyEqual(testCase.Client.getCallCount("unreleaseInstance"), 2, ...
+                "The instance after the failed one should still be unreleased");
+        end
+
+        function testUnreleaseOfAnUnknownInstanceFails(testCase)
+            testCase.Client.setErrorFor("unreleaseInstance", testCase.UUID1, ...
+                MException("EBRAINS:KG_API:unreleaseInstance:NotFound", "NotFound"));
+            testCase.Client.setError("getReleaseStatus", ...
+                MException("EBRAINS:KG_API:getReleaseStatus:NotFound", "NotFound"));
+
+            testCase.verifyError( ...
+                @() omkg.curation.unrelease(testCase.UUID1, Client=testCase.Client), ...
+                "OMKG:curation:UnreleaseFailed");
         end
 
         function testStatusIsOneStringPerInstance(testCase)

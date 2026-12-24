@@ -14,7 +14,26 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   and every saved instance is given its KG identifier. An instance
 %   reached more than once is written once. Instances of the openMINDS
 %   instance library (controlled terms, licenses, ...) are never written:
-%   links to them carry their openMINDS IRI, which the KG resolves.
+%   links to them carry their openMINDS IRI, which the KG resolves. A new
+%   instance that matches a library instance is given its openMINDS IRI and
+%   is not written either, and neither are the new instances that only it
+%   links to. log then has a row with the action "library", and
+%   the warning OMKG:kgsave:LibraryMatchDropsValues names the local values
+%   that the library instance does not hold and that are therefore not saved.
+%   A match that kgsave cannot check, or that is a library instance it
+%   cannot link to, stops the save with an error (see Errors).
+%
+%   An object that the KG embeds in a property openMINDS defines as a link
+%   is written as it was read: inside the instance that holds it, and not
+%   as an instance of its own. Saving it without the instance that holds it
+%   writes nothing and gives the warning
+%   OMKG:kgsave:EmbeddedObjectNotSaved. To store a link instead, assign a
+%   new instance to the property. When the object is assigned to another
+%   instance or property, that property gets a copy of it, which is saved
+%   and linked like any new instance. Later saves in the session use the
+%   same copy. This holds for objects read in this
+%   MATLAB session; in an instance loaded from a MAT file, the object is
+%   saved as a new instance and linked.
 %
 % Input Arguments:
 %   openmindsInstance - openMINDS instances to save
@@ -66,8 +85,10 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %                               same values, as fairgraph does, and save
 %                               to it with SaveMode. Create a new instance
 %                               if there is none. Several matches raise
-%                               OMKG:KGMetadataStore:AmbiguousMatch. The
-%                               identifying properties per type are those
+%                               OMKG:KGMetadataStore:AmbiguousMatch. A
+%                               match that is a library instance is
+%                               linked to and not written.
+%                               The identifying properties per type are those
 %                               of fairgraph's existence queries, listed in
 %                               src/omkg/resources/defaults/identifying_properties.json;
 %                               an instance whose type has none, or that
@@ -83,24 +104,27 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %                    is given a new identifier, so ids holds the
 %                    identifiers the instances already have. A new linked
 %                    instance keeps its blank node identifier, so the
-%                    payloads link to it by that identifier, and an
-%                    instance whose identifying values link to a new
-%                    instance is not matched; in a real save both use
-%                    the KG identifier the linked instance gets.
+%                    payloads link to it by that identifier; in a real
+%                    save they use the KG identifier the linked instance
+%                    gets. A linked instance that matches a library
+%                    instance is linked by its openMINDS IRI, as in a
+%                    real save.
 %
 % Output Arguments:
 %   ids - KG identifiers of saved instances
 %       Type: string array
-%   log - What was written: one row per instance written, the linked
-%       instances included, in the order written. Variables: Action
-%       ("create", "update", "replace", or "unchanged" for an Update with
-%       no changed property, which sends nothing), Type (openMINDS type name),
-%       Name (display name), Identifier (KG IRI), Space (space of a
-%       created instance, "" otherwise) and Matched (true when
-%       NewInstanceSaveMode "match" found the KG instance written to) and
-%       Payload (the JSON-LD document sent). An instance reached more than
-%       once, a library instance and an embedded instance have no row of
-%       their own.
+%   log - What was written: one row per instance written or matched to a
+%       library instance, the linked instances included, in the order
+%       written. Variables: Action ("create", "update", "replace",
+%       "unchanged" for an Update with no changed property, or "library"
+%       for a new instance that matches a library instance; the last two
+%       send nothing), Type (openMINDS type name), Name (display name),
+%       Identifier (KG IRI, or the openMINDS IRI for "library"), Space
+%       (space of a created instance, "" otherwise), Matched (true when
+%       NewInstanceSaveMode "match" found the instance) and Payload (the
+%       JSON-LD document sent). An instance reached more than once has one
+%       row. Embedded instances, and instances taken from the library, have
+%       no row of their own.
 %       Type: table
 %
 % Errors:
@@ -114,6 +138,15 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   OMKG:KGMetadataStore:ReplaceWouldDeleteValues and
 %   OMKG:KGMetadataStore:ReplaceOnMatchedInstance (see SaveMode) are
 %   raised as they are, before any instance is saved.
+%   Underlying errors of a match with NewInstanceSaveMode "match":
+%   OMKG:kgsave:LibraryCheckFailed - the matched KG instance has a type
+%       with library instances, and it could not be read to check whether
+%       it is one; it is not written.
+%   OMKG:kgsave:UnsupportedLibraryInstance - the matched KG instance is an
+%       openMINDS library instance whose IRI cannot be linked, such as one
+%       with a slash in the instance name; it is not written.
+%   With SaveMode Replace these are raised as they are, before any
+%   instance is saved.
 %
 % Examples:
 %   % Save a single instance

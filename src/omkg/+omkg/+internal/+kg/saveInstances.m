@@ -18,9 +18,9 @@ function [ids, log] = saveInstances(instances, options)
 %
 % Output Arguments:
 %   ids - KG identifiers of the instances, in order (string row)
-%   log - Table with one row per instance written, the linked instances
-%         included, in the order written (see the Log property of
-%         omkg.internal.KGInstanceWriter)
+%   log - Table with one row per instance written or matched to a library
+%         instance, the linked instances included, in the order written
+%         (see the Log property of omkg.internal.KGInstanceWriter)
 %
 % Errors:
 %   OMKG:kgsave:SaveFailed - saving an instance failed. The message gives
@@ -44,6 +44,10 @@ function [ids, log] = saveInstances(instances, options)
         'Verbose', options.Verbose, ...
         'DryRun', options.DryRun);
 
+    % A dry run leaves the instances as they were, also when it fails
+    cleanup = onCleanup(@() writer.undoLocalChanges());
+    writer.detachEmbeddedObjects(instances)
+
     writer.assertReplaceKeepsValues(instances)
 
     numInstances = numel(instances);
@@ -56,6 +60,11 @@ function [ids, log] = saveInstances(instances, options)
                 "Failed to save instance %d of %d: %s", i, numInstances, ME.message);
             throw(saveError.addCause(ME))
         end
+    end
+    writer.warnAboutUnsavedObjects(instances)
+    if options.DryRun
+        writer.undoLocalChanges()
+        ids = reshape(cellfun(@(instance) string(instance.id), instances), 1, []);
     end
     log = writer.Log;
 end

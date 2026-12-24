@@ -38,7 +38,9 @@ function [results, nextPage] = kgquery(query, options)
 %
 %   From - Offset of the first result. Default: 0
 %
-%   Size - Most results to return. Default: the KG's page size.
+%   Size - Most results to return. Default: 100. A size is always sent,
+%       because the KG returns every result and ignores the offset of a
+%       request without one.
 %
 %   AsOpenMINDS - Whether to read the results as openMINDS instances.
 %       Default: true
@@ -73,7 +75,7 @@ function [results, nextPage] = kgquery(query, options)
 %   % A query that returns a projection, not instances
 %   rows = kgquery("<query UUID>", AsOpenMINDS=false);
 %
-% See also: kglist, kgpull
+% See also: kgsavequery, kglist, kgpull
 
     arguments
         query (1,1) string {mustBeNonzeroLengthText}
@@ -81,7 +83,7 @@ function [results, nextPage] = kgquery(query, options)
         options.Stage (1,1) ebrains.kg.enum.KGStage = "RELEASED"
         options.Spaces (1,:) string = string.empty(1, 0)
         options.From (1,1) uint64 = 0
-        options.Size (1,1) uint64
+        options.Size (1,1) uint64 {mustBePositive} = 100
         options.AsOpenMINDS (1,1) logical = true
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
         options.Client (1,1) ebrains.kg.api.QueriesClient = ebrains.kg.api.QueriesClient()
@@ -89,11 +91,8 @@ function [results, nextPage] = kgquery(query, options)
 
     omkg.internal.checkEnvironment()
 
-    request = {"stage", options.Stage, "from", options.From, ...
+    request = {"stage", options.Stage, "from", options.From, "size", options.Size, ...
         "QueryParameters", options.Parameters, "Server", options.Server};
-    if isfield(options, "Size")
-        request = [request, {"size", options.Size}];
-    end
     if ~isempty(options.Spaces)
         request = [request, {"restrictToSpaces", options.Spaces}];
     end
