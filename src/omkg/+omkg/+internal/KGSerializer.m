@@ -7,6 +7,10 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
 %   expects an embedded value: openMINDS_MATLAB reads the link as a
 %   reference of the embedded type, which holds nothing to write. Left
 %   out, the property keeps its KG value when an instance is updated.
+%
+%   The reverse, an object that was read embedded in a property openMINDS
+%   defines as a link, is written embedded in the property it was read from
+%   (see omkg.internal.EmbeddedObjectRecord).
 
 % Todo:
 %
@@ -40,6 +44,36 @@ classdef KGSerializer < openminds.internal.serializer.JsonLdSerializer
     end
 
     methods (Access = protected)
+        function values = doForLinkedEdge(obj, parentNode, propertyName, children)
+        % doForLinkedEdge - A link per child, or the child itself if it was read embedded here
+        %
+        %   A child that was read embedded in another instance or property
+        %   has only a blank node identifier, so a link to it would name
+        %   nothing in the KG. kgsave puts a copy in its place first
+        %   (omkg.internal.KGInstanceWriter/detachEmbeddedObjects); meeting
+        %   one here raises OMKG:kgsave:EmbeddedObjectOutOfPlace.
+            record = omkg.internal.EmbeddedObjectRecord.instance();
+            values = cell(1, numel(children));
+            for i = 1:numel(children)
+                if record.isEmbeddedIn(parentNode, propertyName, children{i})
+                    value = obj.transform(children{i});
+                    if isfield(value, 'at_id')
+                        value = rmfield(value, 'at_id');
+                    end
+                    values{i} = value;
+                elseif record.isRecorded(children{i})
+                    error("OMKG:kgsave:EmbeddedObjectOutOfPlace", ...
+                        ['%s "%s" in the property "%s" of %s "%s" was read embedded in ', ...
+                        'another instance or property. It has no KG identifier to link ', ...
+                        'to, so the instance is not written.'], class(children{i}), ...
+                        string(children{i}), propertyName, class(parentNode), string(parentNode))
+                else
+                    values(i) = doForLinkedEdge@openminds.internal.serializer.JsonLdSerializer( ...
+                        obj, parentNode, propertyName, children(i));
+                end
+            end
+        end
+
         function values = doForEmbeddedEdge(obj, parentNode, propertyName, children)
         % doForEmbeddedEdge - No values for an embedded property that holds a reference
         %
