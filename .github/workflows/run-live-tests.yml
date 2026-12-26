@@ -43,7 +43,7 @@ jobs:
             openminds.startup()
 
             addpath(genpath( "src" ));
-            openminds.version(omkg.getpref("KgOpenMINDSVersion"))
+            openminds.selectModelVersion(sprintf("v%d.0", omkg.getpref("KgOpenMINDSVersion")))
             omkg.internal.checkEnvironment()
 
             setenv('EBRAINS_MATLAB_FORCE_CLIENT_CREDENTIALS_OAUTH_FLOW', 'true')

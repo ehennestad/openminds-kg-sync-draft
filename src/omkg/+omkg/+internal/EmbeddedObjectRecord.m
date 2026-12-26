@@ -22,7 +22,9 @@ classdef (Sealed) EmbeddedObjectRecord < handle
 %   kgsave saves a copy of it there (see
 %   omkg.internal.KGInstanceWriter/detachEmbeddedObjects). The record keeps
 %   that copy, so that later saves in the session link to the same copy
-%   instead of creating another.
+%   instead of creating another, and the values the object had when the
+%   copy last took them, so that a later save gives the copy only what
+%   changed in the object since then.
 %
 %   Usage:
 %       record = omkg.internal.EmbeddedObjectRecord.instance();
@@ -30,6 +32,8 @@ classdef (Sealed) EmbeddedObjectRecord < handle
 %       record.isEmbeddedIn(parent, "format", object)
 %       record.recordCopy(object, copy)                 % kgsave
 %       copy = record.getCopy(object)
+%       names = record.listChangedSinceCopy(object)
+%       record.recordCopiedValues(object)
 %       omkg.internal.EmbeddedObjectRecord.instance(Reset=true)  % forget all
 %
 %   See also kgsave, omkg.internal.KGInstanceWriter, omkg.internal.ReadValueRecord
@@ -42,12 +46,17 @@ classdef (Sealed) EmbeddedObjectRecord < handle
         % Identifier of an object -> the copy kgsave saves where the object
         % is assigned to another link property
         CopyByIdentifier
+
+        % Identifier of an object -> struct of its property values when
+        % its copy last took them (see recordCopiedValues)
+        CopiedValuesByIdentifier
     end
 
     methods (Access = private)
         function obj = EmbeddedObjectRecord()
             obj.PlaceByIdentifier = containers.Map('KeyType', 'char', 'ValueType', 'char');
             obj.CopyByIdentifier = containers.Map('KeyType', 'char', 'ValueType', 'any');
+            obj.CopiedValuesByIdentifier = containers.Map('KeyType', 'char', 'ValueType', 'any');
         end
     end
 
@@ -125,12 +134,43 @@ classdef (Sealed) EmbeddedObjectRecord < handle
 
         function recordCopy(obj, object, copy)
         % recordCopy - Record the copy that stands in for object in other link properties
+        %
+        %   Also records the values of object, which the copy was made with.
             arguments
                 obj (1,1) omkg.internal.EmbeddedObjectRecord
                 object (1,1) openminds.Node
                 copy (1,1) openminds.Node
             end
             obj.CopyByIdentifier(char(string(object.id))) = copy;
+            obj.recordCopiedValues(object)
+        end
+
+        function recordCopiedValues(obj, object)
+        % recordCopiedValues - Record the values of object as the ones its copy took last
+            arguments
+                obj (1,1) omkg.internal.EmbeddedObjectRecord
+                object (1,1) openminds.Node
+            end
+            values = struct();
+            for propertyName = copiedPropertyNames(object)
+                values.(propertyName) = object.(propertyName);
+            end
+            obj.CopiedValuesByIdentifier(char(string(object.id))) = values;
+        end
+
+        function propertyNames = listChangedSinceCopy(obj, object)
+        % listChangedSinceCopy - Properties of object changed since its copy last took its values
+        %
+        %   Returns a string row. An edit of the copy itself is not
+        %   compared, so it is kept.
+            arguments
+                obj (1,1) omkg.internal.EmbeddedObjectRecord
+                object (1,1) openminds.Node
+            end
+            values = obj.CopiedValuesByIdentifier(char(string(object.id)));
+            propertyNames = copiedPropertyNames(object);
+            isChanged = arrayfun(@(name) ~isequal(object.(name), values.(name)), propertyNames);
+            propertyNames = propertyNames(isChanged);
         end
 
         function tf = hasCopy(obj, object)
@@ -151,6 +191,11 @@ classdef (Sealed) EmbeddedObjectRecord < handle
             copy = obj.CopyByIdentifier(char(string(object.id)));
         end
     end
+end
+
+function propertyNames = copiedPropertyNames(object)
+% copiedPropertyNames - The properties a copy takes from the object: all but id
+    propertyNames = setdiff(reshape(string(object.PropertyNames), 1, []), "id", "stable");
 end
 
 function place = placeOf(parent, propertyName)

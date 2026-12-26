@@ -31,7 +31,9 @@ function [ids, log] = kgsave(openmindsInstance, options)
 %   new instance to the property. When the object is assigned to another
 %   instance or property, that property gets a copy of it, which is saved
 %   and linked like any new instance. Later saves in the session use the
-%   same copy. This holds for objects read in this
+%   same copy, given what changed in the object since the copy was last
+%   saved: such an edit is sent as an update of the copy, and an edit of
+%   the copy itself is kept. This holds for objects read in this
 %   MATLAB session; in an instance loaded from a MAT file, the object is
 %   saved as a new instance and linked.
 %
