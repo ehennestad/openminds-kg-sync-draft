@@ -44,7 +44,7 @@ classdef BucketsStubClient < ebrains.bucket.api.BucketsClient
             bucketStat = struct("objects_count", numel(obj.ObjectNames), "bytes", sum(obj.ObjectSizes));
         end
 
-        function page = listObjects(obj, bucketName, optionalParams)
+        function page = listObjects(obj, bucketName, optionalParams, options)
             arguments
                 obj (1,1) omkg.test.helper.mock.BucketsStubClient
                 bucketName (1,1) string
@@ -52,6 +52,9 @@ classdef BucketsStubClient < ebrains.bucket.api.BucketsClient
                 optionalParams.delimiter (1,1) string
                 optionalParams.marker (1,1) string = ""
                 optionalParams.limit (1,1) int32 = 10000
+                % Taken as ebrains.bucket.api.BucketsClient takes it; the stub
+                % never times out, so it has no effect
+                options.RetryAfterTimeout (1,1) logical = true %#ok<INUSA>
             end
             obj.ListedBuckets(end+1) = bucketName;
             obj.ListedPrefixes(end+1) = optionalParams.prefix;
