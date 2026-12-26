@@ -92,12 +92,14 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
         end
 
-        function testFilesSelectsThePlaceholders(testCase)
+        function testFilesSelectsTheFilesToDownloadIntoAVirtualFolder(testCase)
             kgdownload(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
-                Files="README*", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+                Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
-            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "README.md")))
-            testCase.verifyFalse(isfile(fullfile(testCase.Folder, "sub-01", "data.nwb")))
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
         end
 
         function testTakesADatasetVersionInstance(testCase)
@@ -171,6 +173,13 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             testCase.verifyError(@() kgdownload(testCase.PersonUUID, testCase.Folder, ...
                 DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
                 "OMKG:kgdownload:UnsupportedType")
+        end
+
+        function testRefusesFilesWithVirtual(testCase)
+            testCase.verifyError(@() kgdownload(testCase.VersionUUID, testCase.Folder, ...
+                Virtual=true, Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
+                "OMKG:kgdownload:FilesWithVirtual")
+            testCase.verifyFalse(isfolder(testCase.Folder))
         end
 
         function testRefusesDryRunWithVirtual(testCase)

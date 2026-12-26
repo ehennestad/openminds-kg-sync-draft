@@ -57,7 +57,7 @@ The functions for reading and writing instances are at the top level. The functi
 | | `Server`, `Client`, `QueryClient` | preference, new clients | `QueryClient` runs the `Filter` query. |
 | `kgcount` | `Space`, `Stage`, `Filter` | as `kglist` (`Space` `""`: every readable space) | Without `Filter` the count is the total one `listInstances` response reports; with `Filter` the identifiers the `Filter` query returns are counted, 1000 per request. |
 | | `Server`, `Client`, `QueryClient` | preference, new clients | |
-| `kgdownload` | `Files` | empty (every file) | Wildcard patterns of the files to download or create placeholders for, matched against each file's path in the repository: `"*.nwb"`, `"sub-01/*"`, `"*_ephys*"`. Passed to the `Include` option of the EBRAINS-MATLAB functions, with the rules of their `Exclude` patterns. |
+| `kgdownload` | `Files` | empty (every file) | Wildcard patterns of the files to download, matched against each file's path in the repository: `"*.nwb"`, `"sub-01/*"`, `"*_ephys*"`. Passed to the `Include` option of `ebrains.bucket.sync.fromBucket`, with the rules of its `Exclude` patterns. Not with `Virtual=true`, which creates a placeholder for every file; a download with `Files` into such a folder replaces the matching placeholders. |
 | `kgdownload` | `Virtual` | `false` | Create empty placeholder files (`ebrains.bucket.createVirtualBucket`) instead of downloading (`ebrains.bucket.sync.fromBucket`). |
 | | `DryRun` | `false` | List the files a download would fetch; not with `Virtual`. |
 | | `Server`, `Client`, `BucketClient` | preference, new clients | `BucketClient` is the data-proxy client. |

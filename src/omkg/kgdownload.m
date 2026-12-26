@@ -19,7 +19,9 @@ function actions = kgdownload(target, folder, options)
 %   (ebrains.bucket.createVirtualBucket), and downloads nothing.
 %
 %   With Files, only the files whose path in the repository matches one
-%   of the wildcard patterns are downloaded, or get a placeholder.
+%   of the wildcard patterns are downloaded. In a folder that Virtual=true
+%   filled, such a download replaces the matching placeholders and leaves
+%   the others.
 %
 %   A dataset can be given instead of a dataset version when it has one
 %   version. For a dataset with several versions, kgdownload raises an
@@ -47,7 +49,8 @@ function actions = kgdownload(target, folder, options)
 %       pattern with "/" matches from the root of the repository
 %       ("sub-01/*"). "*" and "?" do not match "/", and a folder that
 %       matches is taken with everything in it. The rules are those of
-%       ebrains.bucket.sync.internal.matchesPatterns.
+%       ebrains.bucket.sync.internal.matchesPatterns. Not with
+%       Virtual=true, which creates a placeholder for every file.
 %       Type: string array. Default: empty, every file.
 %
 %   Virtual - Create empty placeholder files instead of downloading
@@ -86,8 +89,9 @@ function actions = kgdownload(target, folder, options)
 %       repository, or it could not be read.
 %   OMKG:kgdownload:UnsupportedRepository - The repository IRI is neither a
 %       data-proxy bucket nor a CSCS object store container.
-%   OMKG:kgdownload:DryRunWithVirtual, OMKG:kgdownload:NoActionsForVirtual
-%       - DryRun or the actions output was asked for with Virtual=true.
+%   OMKG:kgdownload:DryRunWithVirtual, OMKG:kgdownload:NoActionsForVirtual,
+%   OMKG:kgdownload:FilesWithVirtual - DryRun, the actions output or Files
+%       was given with Virtual=true.
 %
 % Examples:
 %   % See what would be downloaded, then download it
@@ -101,6 +105,10 @@ function actions = kgdownload(target, folder, options)
 %   kgdownload(datasetVersionId, "data", Files="*.nwb")       % NWB files in every folder
 %   kgdownload(datasetVersionId, "data", Files="sub-01/*")    % the folder sub-01
 %   kgdownload(datasetVersionId, "data", Files="*_ephys*")    % names that hold "_ephys"
+%
+%   % Browse the files, then download the NWB files among them
+%   kgdownload(datasetVersionId, "data", Virtual=true)
+%   kgdownload(datasetVersionId, "data", Files="*.nwb")
 %
 % See also kgpull, ebrains.bucket.sync.fromBucket, ebrains.bucket.createVirtualBucket
 
@@ -118,6 +126,11 @@ function actions = kgdownload(target, folder, options)
     if options.Virtual && options.DryRun
         error("OMKG:kgdownload:DryRunWithVirtual", ...
             "DryRun lists the files a download would fetch. Leave it out with Virtual=true.")
+    end
+    if options.Virtual && ~isempty(options.Files)
+        error("OMKG:kgdownload:FilesWithVirtual", ...
+            ['Virtual=true creates a placeholder for every file of the repository. Leave Files out, ', ...
+            'and download the files you need into the same folder with Files and without Virtual.'])
     end
     if options.Virtual && nargout > 0
         error("OMKG:kgdownload:NoActionsForVirtual", ...
@@ -157,7 +170,7 @@ function actions = kgdownload(target, folder, options)
 
     if options.Virtual
         ebrains.bucket.createVirtualBucket(bucketName, folder, Prefix=prefix, ...
-            Include=options.Files, Client=options.BucketClient)
+            Client=options.BucketClient)
     else
         actions = ebrains.bucket.sync.fromBucket(bucketName, folder, Prefix=prefix, ...
             Include=options.Files, DryRun=options.DryRun, Client=options.BucketClient);
