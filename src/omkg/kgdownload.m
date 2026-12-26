@@ -18,6 +18,11 @@ function actions = kgdownload(target, folder, options)
 %   for every file of the repository, a virtual bucket
 %   (ebrains.bucket.createVirtualBucket), and downloads nothing.
 %
+%   With Files, only the files whose path in the repository matches one
+%   of the wildcard patterns are downloaded. In a folder that Virtual=true
+%   filled, such a download replaces the matching placeholders and leaves
+%   the others.
+%
 %   A dataset can be given instead of a dataset version when it has one
 %   version. For a dataset with several versions, kgdownload raises an
 %   error that lists them.
@@ -38,6 +43,16 @@ function actions = kgdownload(target, folder, options)
 %       Type: string scalar
 %
 % Name-Value Arguments:
+%   Files - Wildcard patterns of the files to download, matched against
+%       each file's path in the repository. A pattern without "/" matches
+%       a file or folder name at any depth ("*.nwb", "*_ephys*"); a
+%       pattern with "/" matches from the root of the repository
+%       ("sub-01/*"). "*" and "?" do not match "/", and a folder that
+%       matches is taken with everything in it. The rules are those of
+%       ebrains.bucket.sync.internal.matchesPatterns. Not with
+%       Virtual=true, which creates a placeholder for every file.
+%       Type: string array. Default: empty, every file.
+%
 %   Virtual - Create empty placeholder files instead of downloading
 %       Type: logical. Default: false
 %
@@ -74,8 +89,9 @@ function actions = kgdownload(target, folder, options)
 %       repository, or it could not be read.
 %   OMKG:kgdownload:UnsupportedRepository - The repository IRI is neither a
 %       data-proxy bucket nor a CSCS object store container.
-%   OMKG:kgdownload:DryRunWithVirtual, OMKG:kgdownload:NoActionsForVirtual
-%       - DryRun or the actions output was asked for with Virtual=true.
+%   OMKG:kgdownload:DryRunWithVirtual, OMKG:kgdownload:NoActionsForVirtual,
+%   OMKG:kgdownload:FilesWithVirtual - DryRun, the actions output or Files
+%       was given with Virtual=true.
 %
 % Examples:
 %   % See what would be downloaded, then download it
@@ -85,11 +101,21 @@ function actions = kgdownload(target, folder, options)
 %   % Browse the files without downloading them
 %   kgdownload(datasetVersionId, "data", Virtual=true)
 %
+%   % Download only some of the files
+%   kgdownload(datasetVersionId, "data", Files="*.nwb")       % NWB files in every folder
+%   kgdownload(datasetVersionId, "data", Files="sub-01/*")    % the folder sub-01
+%   kgdownload(datasetVersionId, "data", Files="*_ephys*")    % names that hold "_ephys"
+%
+%   % Browse the files, then download the NWB files among them
+%   kgdownload(datasetVersionId, "data", Virtual=true)
+%   kgdownload(datasetVersionId, "data", Files="*.nwb")
+%
 % See also kgpull, ebrains.bucket.sync.fromBucket, ebrains.bucket.createVirtualBucket
 
     arguments
         target {mustBeNonempty, mustBeScalarOrEmpty, omkg.internal.validator.mustBeInstanceOrIdentifier}
         folder (1,1) string {mustBeNonzeroLengthText}
+        options.Files string = string.empty
         options.Virtual (1,1) logical = false
         options.DryRun (1,1) logical = false
         options.Server (1,1) ebrains.kg.enum.KGServer = omkg.getpref("DefaultServer")
@@ -100,6 +126,11 @@ function actions = kgdownload(target, folder, options)
     if options.Virtual && options.DryRun
         error("OMKG:kgdownload:DryRunWithVirtual", ...
             "DryRun lists the files a download would fetch. Leave it out with Virtual=true.")
+    end
+    if options.Virtual && ~isempty(options.Files)
+        error("OMKG:kgdownload:FilesWithVirtual", ...
+            ['Virtual=true creates a placeholder for every file of the repository. Leave Files out, ', ...
+            'and download the files you need into the same folder with Files and without Virtual.'])
     end
     if options.Virtual && nargout > 0
         error("OMKG:kgdownload:NoActionsForVirtual", ...
@@ -142,7 +173,7 @@ function actions = kgdownload(target, folder, options)
             Client=options.BucketClient)
     else
         actions = ebrains.bucket.sync.fromBucket(bucketName, folder, Prefix=prefix, ...
-            DryRun=options.DryRun, Client=options.BucketClient);
+            Include=options.Files, DryRun=options.DryRun, Client=options.BucketClient);
         if nargout == 0
             clear actions
         end

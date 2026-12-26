@@ -78,6 +78,30 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             testCase.verifyTrue(isfile(fullfile(testCase.Folder, "README.md")))
         end
 
+        function testFilesSelectsTheFilesToDownload(testCase)
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+        end
+
+        function testFilesSelectsAFolderFromTheRoot(testCase)
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="sub-01/*", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+        end
+
+        function testFilesSelectsTheFilesToDownloadIntoAVirtualFolder(testCase)
+            kgdownload(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
+                Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+        end
+
         function testTakesADatasetVersionInstance(testCase)
             datasetVersion = openminds.core.DatasetVersion(id=testCase.KgPrefix + testCase.VersionUUID);
 
@@ -149,6 +173,13 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             testCase.verifyError(@() kgdownload(testCase.PersonUUID, testCase.Folder, ...
                 DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
                 "OMKG:kgdownload:UnsupportedType")
+        end
+
+        function testRefusesFilesWithVirtual(testCase)
+            testCase.verifyError(@() kgdownload(testCase.VersionUUID, testCase.Folder, ...
+                Virtual=true, Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
+                "OMKG:kgdownload:FilesWithVirtual")
+            testCase.verifyFalse(isfolder(testCase.Folder))
         end
 
         function testRefusesDryRunWithVirtual(testCase)
