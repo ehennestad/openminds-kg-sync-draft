@@ -12,7 +12,7 @@ Read and write openMINDS metadata in the EBRAINS Knowledge Graph (KG) from MATLA
 
 ## Description
 
-`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgdownload` downloads the files of a dataset version; `kgsavequery` stores a query that `kgquery` runs; `kgspaces` lists the spaces you can read. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release`, `omkg.curation.unrelease` and `omkg.curation.releaseStatus` release instances, withdraw a release and report the release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
+`kgpull`, `kglist`, `kgquery`, `kgsave` and `kgdelete` turn KG instances into openMINDS_MATLAB instances and back; `kgcount` counts them; `kgsavequery` stores a query that `kgquery` runs; `kgspaces` lists the spaces you can read. `omkg.downloadDatasetFiles` downloads the files of a dataset version from the EBRAINS data-proxy. The curation functions are in the `omkg.curation` namespace: `omkg.curation.release`, `omkg.curation.unrelease` and `omkg.curation.releaseStatus` release instances, withdraw a release and report the release status, and `omkg.curation.move` moves them to another space. Authentication and HTTP go through the EBRAINS-MATLAB toolbox. The public API and its design are written down in [docs/v1-design.md](docs/v1-design.md); changes from v0.x are in the [v1 migration guide](docs/migration/v1.0.0.md).
 
 ## Requirements and installation
 Requires **MATLAB R2022a** or later, [openMINDS_MATLAB](https://github.com/openMetadataInitiative/openMINDS_MATLAB) v1 and the EBRAINS-MATLAB toolbox, as listed in [requirements.txt](./requirements.txt).
@@ -63,8 +63,8 @@ dataset = kgpull(kgIdentifier, NumLinksToResolve=1)
 
 Download the files of a dataset version into a folder, or create empty placeholder files for them with `Virtual=true`. Running it again downloads only what is missing or changed:
 ```matlab
-kgdownload(datasetVersionIdentifier, "data", DryRun=true)   % list the files
-kgdownload(datasetVersionIdentifier, "data")
+omkg.downloadDatasetFiles(datasetVersionIdentifier, "data", DryRun=true)   % list the files
+omkg.downloadDatasetFiles(datasetVersionIdentifier, "data")
 ```
 
 List the KG instances that link to an instance, such as the dataset versions that study a subject:

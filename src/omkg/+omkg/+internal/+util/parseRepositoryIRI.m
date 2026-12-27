@@ -31,7 +31,7 @@ function [bucketName, prefix] = parseRepositoryIRI(repositoryIRI)
 %       Type: string scalar
 %
 % Errors:
-%   OMKG:kgdownload:UnsupportedRepository - The IRI is of neither form.
+%   OMKG:downloadDatasetFiles:UnsupportedRepository - The IRI is of neither form.
 
     arguments
         repositoryIRI (1,1) string
@@ -80,8 +80,8 @@ function [bucketName, prefix] = parseRepositoryIRI(repositoryIRI)
 end
 
 function throwUnsupported(repositoryIRI)
-    error("OMKG:kgdownload:UnsupportedRepository", ...
-        "kgdownload reads files from data-proxy buckets and CSCS object store containers, " + ...
+    error("OMKG:downloadDatasetFiles:UnsupportedRepository", ...
+        "omkg.downloadDatasetFiles reads files from data-proxy buckets and CSCS object store containers, " + ...
         "and cannot read the file repository ""%s"".", repositoryIRI)
 end
 

@@ -1,20 +1,20 @@
-function actions = kgdownload(target, folder, options)
-% KGDOWNLOAD Download the files of a dataset version in the EBRAINS Knowledge Graph
+function actions = downloadDatasetFiles(target, folder, options)
+% downloadDatasetFiles - Download the files of a dataset version from the EBRAINS data-proxy
 %
 % Syntax:
-%   kgdownload(datasetVersion, folder)
-%   kgdownload(___, Name, Value)
-%   actions = kgdownload(___)
+%   omkg.downloadDatasetFiles(datasetVersion, folder)
+%   omkg.downloadDatasetFiles(___, Name, Value)
+%   actions = omkg.downloadDatasetFiles(___)
 %
 % Description:
 %   Reads the file repository of a dataset version from the KG and
 %   downloads its files from the EBRAINS data-proxy into folder, with the
 %   folders of the repository below it. Files that folder already holds
-%   unchanged are not downloaded again, so running kgdownload again after
+%   unchanged are not downloaded again, so running omkg.downloadDatasetFiles again after
 %   an interruption continues where it stopped
 %   (ebrains.bucket.sync.fromBucket does the transfer).
 %
-%   With Virtual=true, kgdownload instead creates an empty placeholder file
+%   With Virtual=true, omkg.downloadDatasetFiles instead creates an empty placeholder file
 %   for every file of the repository, a virtual bucket
 %   (ebrains.bucket.createVirtualBucket), and downloads nothing.
 %
@@ -24,7 +24,7 @@ function actions = kgdownload(target, folder, options)
 %   the others.
 %
 %   A dataset can be given instead of a dataset version when it has one
-%   version. For a dataset with several versions, kgdownload raises an
+%   version. For a dataset with several versions, omkg.downloadDatasetFiles raises an
 %   error that lists them.
 %
 %   The repository IRI must be a data-proxy bucket
@@ -44,10 +44,11 @@ function actions = kgdownload(target, folder, options)
 %
 % Name-Value Arguments:
 %   Files - Wildcard patterns of the files to download, matched against
-%       each file's path in the repository. A pattern without "/" matches
-%       a file or folder name at any depth ("*.nwb", "*_ephys*"); a
-%       pattern with "/" matches from the root of the repository
-%       ("sub-01/*"). "*" and "?" do not match "/", and a folder that
+%       each file's path in the repository. A pattern with no "/", or with
+%       "/" only at its end, matches a file or folder name at any depth
+%       ("*.nwb", "*_ephys*", "sub-01/"); a pattern with "/" at its start
+%       or inside it matches from the root of the repository ("sub-01/*",
+%       "/sub-01"). "*" and "?" do not match "/", and a folder that
 %       matches is taken with everything in it. The rules are those of
 %       ebrains.bucket.sync.internal.matchesPatterns. Not with
 %       Virtual=true, which creates a placeholder for every file.
@@ -75,40 +76,41 @@ function actions = kgdownload(target, folder, options)
 % Output Arguments:
 %   actions - One row per file and what was done with it, as
 %       ebrains.bucket.sync.fromBucket returns it: Path, Action
-%       ("download" or "none"), Reason, Bytes, Status and Message. Not
+%       ("download", "none", or "delete" for the placeholder of a file the
+%       bucket no longer holds), Reason, Bytes, Status and Message. Not
 %       returned with Virtual=true.
 %       Type: table
 %
 % Errors:
-%   OMKG:kgdownload:UnsupportedType - target is neither a dataset version
+%   OMKG:downloadDatasetFiles:UnsupportedType - target is neither a dataset version
 %       nor a dataset.
-%   OMKG:kgdownload:SeveralVersions - target is a dataset with several
+%   OMKG:downloadDatasetFiles:SeveralVersions - target is a dataset with several
 %       versions; the message lists them.
-%   OMKG:kgdownload:NoVersion - target is a dataset with no version.
-%   OMKG:kgdownload:NoRepository - The dataset version has no file
+%   OMKG:downloadDatasetFiles:NoVersion - target is a dataset with no version.
+%   OMKG:downloadDatasetFiles:NoRepository - The dataset version has no file
 %       repository, or it could not be read.
-%   OMKG:kgdownload:UnsupportedRepository - The repository IRI is neither a
+%   OMKG:downloadDatasetFiles:UnsupportedRepository - The repository IRI is neither a
 %       data-proxy bucket nor a CSCS object store container.
-%   OMKG:kgdownload:DryRunWithVirtual, OMKG:kgdownload:NoActionsForVirtual,
-%   OMKG:kgdownload:FilesWithVirtual - DryRun, the actions output or Files
+%   OMKG:downloadDatasetFiles:DryRunWithVirtual, OMKG:downloadDatasetFiles:NoActionsForVirtual,
+%   OMKG:downloadDatasetFiles:FilesWithVirtual - DryRun, the actions output or Files
 %       was given with Virtual=true.
 %
 % Examples:
 %   % See what would be downloaded, then download it
-%   kgdownload(datasetVersionId, "data", DryRun=true);
-%   kgdownload(datasetVersionId, "data")
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", DryRun=true);
+%   omkg.downloadDatasetFiles(datasetVersionId, "data")
 %
 %   % Browse the files without downloading them
-%   kgdownload(datasetVersionId, "data", Virtual=true)
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Virtual=true)
 %
 %   % Download only some of the files
-%   kgdownload(datasetVersionId, "data", Files="*.nwb")       % NWB files in every folder
-%   kgdownload(datasetVersionId, "data", Files="sub-01/*")    % the folder sub-01
-%   kgdownload(datasetVersionId, "data", Files="*_ephys*")    % names that hold "_ephys"
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Files="*.nwb")       % NWB files in every folder
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Files="sub-01/*")    % the folder sub-01
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Files="*_ephys*")    % names that hold "_ephys"
 %
 %   % Browse the files, then download the NWB files among them
-%   kgdownload(datasetVersionId, "data", Virtual=true)
-%   kgdownload(datasetVersionId, "data", Files="*.nwb")
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Virtual=true)
+%   omkg.downloadDatasetFiles(datasetVersionId, "data", Files="*.nwb")
 %
 % See also kgpull, ebrains.bucket.sync.fromBucket, ebrains.bucket.createVirtualBucket
 
@@ -124,17 +126,18 @@ function actions = kgdownload(target, folder, options)
     end
 
     if options.Virtual && options.DryRun
-        error("OMKG:kgdownload:DryRunWithVirtual", ...
+        error("OMKG:downloadDatasetFiles:DryRunWithVirtual", ...
             "DryRun lists the files a download would fetch. Leave it out with Virtual=true.")
     end
-    if options.Virtual && ~isempty(options.Files)
-        error("OMKG:kgdownload:FilesWithVirtual", ...
+    % Files="" selects every file, as no Files does
+    if options.Virtual && any(strlength(options.Files) > 0)
+        error("OMKG:downloadDatasetFiles:FilesWithVirtual", ...
             ['Virtual=true creates a placeholder for every file of the repository. Leave Files out, ', ...
             'and download the files you need into the same folder with Files and without Virtual.'])
     end
     if options.Virtual && nargout > 0
-        error("OMKG:kgdownload:NoActionsForVirtual", ...
-            "kgdownload returns the actions of a download only. Call it without an output with Virtual=true.")
+        error("OMKG:downloadDatasetFiles:NoActionsForVirtual", ...
+            "omkg.downloadDatasetFiles returns the actions of a download only. Call it without an output with Virtual=true.")
     end
 
     omkg.internal.checkEnvironment()
@@ -150,19 +153,19 @@ function actions = kgdownload(target, folder, options)
         instance = kgpull(versionId, pullOptions{:});
     end
     if ~isa(instance, "openminds.core.DatasetVersion")
-        error("OMKG:kgdownload:UnsupportedType", ...
-            "kgdownload downloads the files of a dataset version or a dataset, and ""%s"" is a %s.", ...
+        error("OMKG:downloadDatasetFiles:UnsupportedType", ...
+            "omkg.downloadDatasetFiles downloads the files of a dataset version or a dataset, and ""%s"" is a %s.", ...
             uuid, class(instance))
     end
 
     if isempty(instance.repository)
-        error("OMKG:kgdownload:NoRepository", ...
+        error("OMKG:downloadDatasetFiles:NoRepository", ...
             "The dataset version ""%s"" has no file repository.", instance.id)
     end
     repository = pullRepository(string(instance.repository.id), pullOptions);
     if ~isa(repository, "openminds.core.FileRepository") || isempty(repository.IRI) ...
             || repository.IRI == ""
-        error("OMKG:kgdownload:NoRepository", ...
+        error("OMKG:downloadDatasetFiles:NoRepository", ...
             "The file repository ""%s"" of the dataset version ""%s"" could not be read from the KG.", ...
             instance.repository.id, instance.id)
     end
@@ -199,7 +202,7 @@ function versionId = selectOnlyVersion(dataset, pullOptions)
 %   there are several to list.
     versions = dataset.hasVersion;
     if isempty(versions)
-        error("OMKG:kgdownload:NoVersion", "The dataset ""%s"" has no version.", dataset.id)
+        error("OMKG:downloadDatasetFiles:NoVersion", "The dataset ""%s"" has no version.", dataset.id)
     elseif isscalar(versions)
         versionId = string(versions.id);
         return
@@ -215,7 +218,7 @@ function versionId = selectOnlyVersion(dataset, pullOptions)
         end
         lines(i) = sprintf("  %s  %s", label, versions(i).id);
     end
-    error("OMKG:kgdownload:SeveralVersions", ...
+    error("OMKG:downloadDatasetFiles:SeveralVersions", ...
         "The dataset ""%s"" has %d versions. Give the version to download:\n%s", ...
         dataset.id, numel(versions), join(lines, newline))
 end
