@@ -1,5 +1,5 @@
-classdef KgdownloadTest < matlab.unittest.TestCase
-% KgdownloadTest - Unit tests for kgdownload
+classdef DownloadDatasetFilesTest < matlab.unittest.TestCase
+% DownloadDatasetFilesTest - Unit tests for omkg.downloadDatasetFiles
 %
 %   The KG is served by a RecordedKgClient from a recording the test
 %   writes, and the data-proxy by a BucketsStubClient that lists objects
@@ -59,7 +59,7 @@ classdef KgdownloadTest < matlab.unittest.TestCase
 
     methods (Test)
         function testDryRunListsTheFilesOfTheRepositoryBucket(testCase)
-            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(sort(actions.Path), ["README.md"; "sub-01/data.nwb"])
@@ -69,7 +69,7 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         end
 
         function testVirtualCreatesEmptyPlaceholders(testCase)
-            kgdownload(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
+            omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             placeholder = dir(fullfile(testCase.Folder, "sub-01", "data.nwb"));
@@ -79,24 +79,42 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         end
 
         function testFilesSelectsTheFilesToDownload(testCase)
-            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
                 Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
         end
 
+        function testFilesSelectsAFolderOnlyFromTheRootWithALeadingSlash(testCase)
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="/sub-01", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+            testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
+
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+                Files="/data.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+            testCase.verifyEmpty(actions.Path, 'A leading "/" should match from the root only')
+        end
+
+        function testVirtualTakesEmptyFiles(testCase)
+            omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
+                Files="", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
+
+            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "README.md")))
+            testCase.verifyTrue(isfile(fullfile(testCase.Folder, "sub-01", "data.nwb")))
+        end
+
         function testFilesSelectsAFolderFromTheRoot(testCase)
-            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
                 Files="sub-01/*", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
         end
 
         function testFilesSelectsTheFilesToDownloadIntoAVirtualFolder(testCase)
-            kgdownload(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
+            omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, Virtual=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
-            actions = kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
                 Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(actions.Path, "sub-01/data.nwb")
@@ -105,14 +123,14 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         function testTakesADatasetVersionInstance(testCase)
             datasetVersion = openminds.core.DatasetVersion(id=testCase.KgPrefix + testCase.VersionUUID);
 
-            actions = kgdownload(datasetVersion, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(datasetVersion, testCase.Folder, DryRun=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(height(actions), 2)
         end
 
         function testTakesADatasetWithOneVersion(testCase)
-            actions = kgdownload(testCase.SingleVersionDatasetUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.SingleVersionDatasetUUID, testCase.Folder, DryRun=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(height(actions), 2)
@@ -121,11 +139,11 @@ classdef KgdownloadTest < matlab.unittest.TestCase
 
         function testRefusesADatasetWithSeveralVersionsAndListsThem(testCase)
             try
-                kgdownload(testCase.DatasetUUID, testCase.Folder, DryRun=true, ...
+                omkg.downloadDatasetFiles(testCase.DatasetUUID, testCase.Folder, DryRun=true, ...
                     Client=testCase.KgClient, BucketClient=testCase.BucketClient);
-                testCase.verifyFail("kgdownload accepted a dataset with two versions.")
+                testCase.verifyFail("omkg.downloadDatasetFiles accepted a dataset with two versions.")
             catch exception
-                testCase.verifyEqual(exception.identifier, 'OMKG:kgdownload:SeveralVersions')
+                testCase.verifyEqual(exception.identifier, 'OMKG:downloadDatasetFiles:SeveralVersions')
                 testCase.verifySubstring(exception.message, "v1.0  " + testCase.KgPrefix + testCase.VersionUUID)
                 testCase.verifySubstring(exception.message, "v2.0  " + testCase.KgPrefix + testCase.OtherVersionUUID)
             end
@@ -133,7 +151,7 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         end
 
         function testReadsOnlyTheVersionAndItsRepository(testCase)
-            kgdownload(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
+            omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, DryRun=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             requested = erase(testCase.KgClient.RequestedIdentifiers, testCase.KgPrefix);
@@ -146,7 +164,7 @@ classdef KgdownloadTest < matlab.unittest.TestCase
             % the one library link of the version is read in bulk instead.
             testCase.KgClient.RefusesSingleInstanceReads = true;
 
-            actions = kgdownload(testCase.LicensedVersionUUID, testCase.Folder, DryRun=true, ...
+            actions = omkg.downloadDatasetFiles(testCase.LicensedVersionUUID, testCase.Folder, DryRun=true, ...
                 Client=testCase.KgClient, BucketClient=testCase.BucketClient);
 
             testCase.verifyEqual(height(actions), 2)
@@ -156,36 +174,36 @@ classdef KgdownloadTest < matlab.unittest.TestCase
         end
 
         function testRefusesAVersionWithoutRepository(testCase)
-            testCase.verifyError(@() kgdownload(testCase.NoRepositoryVersionUUID, testCase.Folder, ...
+            testCase.verifyError(@() omkg.downloadDatasetFiles(testCase.NoRepositoryVersionUUID, testCase.Folder, ...
                 DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
-                "OMKG:kgdownload:NoRepository")
+                "OMKG:downloadDatasetFiles:NoRepository")
         end
 
         function testRefusesAVersionWhoseRepositoryCannotBeRead(testCase)
             % The recording holds no node for the repository the version links to
-            testCase.verifyError(@() kgdownload(testCase.UnreadableRepositoryVersionUUID, ...
+            testCase.verifyError(@() omkg.downloadDatasetFiles(testCase.UnreadableRepositoryVersionUUID, ...
                 testCase.Folder, DryRun=true, Client=testCase.KgClient, ...
-                BucketClient=testCase.BucketClient), "OMKG:kgdownload:NoRepository")
+                BucketClient=testCase.BucketClient), "OMKG:downloadDatasetFiles:NoRepository")
             testCase.verifyEmpty(testCase.BucketClient.ListedBuckets)
         end
 
         function testRefusesOtherTypes(testCase)
-            testCase.verifyError(@() kgdownload(testCase.PersonUUID, testCase.Folder, ...
+            testCase.verifyError(@() omkg.downloadDatasetFiles(testCase.PersonUUID, testCase.Folder, ...
                 DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
-                "OMKG:kgdownload:UnsupportedType")
+                "OMKG:downloadDatasetFiles:UnsupportedType")
         end
 
         function testRefusesFilesWithVirtual(testCase)
-            testCase.verifyError(@() kgdownload(testCase.VersionUUID, testCase.Folder, ...
+            testCase.verifyError(@() omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, ...
                 Virtual=true, Files="*.nwb", Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
-                "OMKG:kgdownload:FilesWithVirtual")
+                "OMKG:downloadDatasetFiles:FilesWithVirtual")
             testCase.verifyFalse(isfolder(testCase.Folder))
         end
 
         function testRefusesDryRunWithVirtual(testCase)
-            testCase.verifyError(@() kgdownload(testCase.VersionUUID, testCase.Folder, ...
+            testCase.verifyError(@() omkg.downloadDatasetFiles(testCase.VersionUUID, testCase.Folder, ...
                 Virtual=true, DryRun=true, Client=testCase.KgClient, BucketClient=testCase.BucketClient), ...
-                "OMKG:kgdownload:DryRunWithVirtual")
+                "OMKG:downloadDatasetFiles:DryRunWithVirtual")
         end
     end
 

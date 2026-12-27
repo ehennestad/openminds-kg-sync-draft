@@ -32,7 +32,7 @@ classdef ParseRepositoryIRITest < matlab.unittest.TestCase
 
         function testRefusesOtherRepositories(testCase, Unreadable)
             testCase.verifyError(@() omkg.internal.util.parseRepositoryIRI(Unreadable), ...
-                "OMKG:kgdownload:UnsupportedRepository")
+                "OMKG:downloadDatasetFiles:UnsupportedRepository")
         end
     end
 end
